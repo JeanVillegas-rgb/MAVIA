@@ -42,39 +42,9 @@ NO_LINK = Decision(PARALLEL, 0)
 
 def _suggested_direction(facts):
     """(direction, source) for a contradicted link."""
-    if facts.earlier_is_figure != facts.later_is_figure:
-        if facts.later_is_figure:
-            figure_refers = facts.later_names_earlier > 0 or facts.later_uses_earlier_terms > 0
-            if figure_refers:
-                return 1, "figure"
-        else:
-            figure_refers = facts.earlier_names_later > 0 or facts.earlier_uses_later_terms > 0
-            if figure_refers:
-                return -1, "figure"
-    return 1, "pdf_order" if facts.pdf_order == SHARED else "merged_order"
+    raise NotImplementedError
 
 
 def reference_verdict(facts):
     """The decision for one pair; direction +1 means earlier before later."""
-    if facts.parallel:
-        return NO_LINK
-    later_refers = facts.later_names_earlier > 0 or facts.later_uses_earlier_terms > 0
-    earlier_refers = facts.earlier_names_later > 0 or facts.earlier_uses_later_terms > 0
-    in_order = "pdf_order" if facts.pdf_order == SHARED else "merged_order"
-    if not (later_refers or earlier_refers or facts.heading):
-        if facts.later_uses_earlier_word or facts.earlier_uses_later_word:
-            return Decision(PENDING, 1, in_order, ("weak_terms",))
-        if facts.pdf_agreement:
-            return Decision(PENDING, facts.pdf_agreement, "pdf_agreement")
-        return NO_LINK
-    if facts.heading:
-        return Decision(ACCEPTED, facts.heading, "heading")
-    contradictions = tuple(name for name, present in (
-        ("reverse_name", facts.earlier_names_later > facts.later_names_earlier),
-        ("pdfs_disagree", facts.pdf_order == DISAGREE),
-        ("backward_only", earlier_refers and not later_refers),
-    ) if present)
-    if not contradictions:
-        return Decision(ACCEPTED, 1, in_order)
-    direction, source = _suggested_direction(facts)
-    return Decision(PENDING, direction, source, contradictions)
+    raise NotImplementedError

@@ -29,34 +29,27 @@ _stemmer = PorterStemmer()
 
 def split_sentences(text):
     """Sentences of at least four words."""
-    return [
-        sentence.strip()
-        for sentence in _SENTENCE_BREAK.split(text or "")
-        if len(sentence.split()) >= MIN_SENTENCE_WORDS
-    ]
+    raise NotImplementedError
 
 
 def _kept_words(text):
-    return [
-        word for word in _WORD.findall((text or "").lower())
-        if word not in STOP_WORDS and len(word) >= MIN_TERM_LETTERS
-    ]
+    """The text's lowercase content words, stop words and short words dropped."""
+    raise NotImplementedError
 
 
 def terms(text):
     """Porter stems of the content words, repeats kept."""
-    return [_stemmer.stem(word) for word in _kept_words(text)]
+    raise NotImplementedError
 
 
 def strip_numbering(title):
     """Drop a heading's list number: "7. Everyday Examples" -> "Everyday Examples"."""
-    return _LEADING_NUMBER.sub("", title or "").strip()
+    raise NotImplementedError
 
 
 def name_terms(title):
     """The stems a concept can be named by, or () when its title is a sentence."""
-    stems = tuple(terms(strip_numbering(title or "")))
-    return stems if 0 < len(stems) <= MAX_NAME_TERMS else ()
+    raise NotImplementedError
 
 
 @dataclass
@@ -74,75 +67,25 @@ class ConceptText:
 
     @property
     def id(self):
-        return self.concept.id
-
-
-def _members(concept):
-    return getattr(concept, "members", None) or (concept,)
+        """The concept's id."""
+        raise NotImplementedError
 
 
 def part_names(concept, name):
     """Titles of the concept's members it can also be named by."""
-    found, seen = [], {frozenset(name)}
-    for member in _members(concept):
-        title = getattr(member, "title", "") or ""
-        stems = name_terms(title)
-        if stems and frozenset(stems) not in seen:
-            seen.add(frozenset(stems))
-            found.append((strip_numbering(title), stems))
-    return tuple(found)
+    raise NotImplementedError
 
 
 def _member_headings(concept):
     """Every heading the concept's members sit under."""
-    return [
-        getattr(member, "section_title", "") or ""
-        for member in getattr(concept, "members", None) or ()
-    ]
+    raise NotImplementedError
 
 
 def prepare(concepts):
     """One ConceptText per concept."""
-    concepts = list(concepts)
-    texts = []
-    for concept in concepts:
-        sentences, passages, spelling = [], [], {}
-        for member in _members(concept):
-            content = getattr(member, "content", "") or ""
-            passages.append(terms(content))
-            for word in _kept_words(content):
-                spelling.setdefault(_stemmer.stem(word), word)
-            sentences.extend(split_sentences(content))
-        name = name_terms(concept.title)
-        headings = _member_headings(concept)
-        texts.append(ConceptText(
-            concept=concept,
-            sentences=sentences,
-            sentence_terms=[terms(sentence) for sentence in sentences],
-            passages=passages,
-            name=name,
-            spelling=spelling,
-            part_names=part_names(concept, name),
-            materials=frozenset(
-                member.material_id for member in _members(concept)
-                if getattr(member, "material_id", None) is not None
-            ),
-            headings=frozenset(frozenset(terms(heading)) for heading in headings) - {frozenset()},
-            sections=frozenset(heading.strip().casefold() for heading in headings if heading.strip()),
-        ))
-    return texts
+    raise NotImplementedError
 
 
 def material_positions(concepts):
     """{material id: {concept id: position}}: each PDF's own order."""
-    first_seen = {}
-    for concept in concepts:
-        for member in getattr(concept, "members", None) or ():
-            spot = (member.order, getattr(member, "id", 0) or 0)
-            seen = first_seen.setdefault(member.material_id, {})
-            if concept.id not in seen or spot < seen[concept.id]:
-                seen[concept.id] = spot
-    return {
-        material_id: {concept_id: position for position, concept_id in enumerate(sorted(seen, key=seen.get))}
-        for material_id, seen in first_seen.items()
-    }
+    raise NotImplementedError

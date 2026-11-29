@@ -10,190 +10,95 @@ MIN_SHARED_TERMS = settings.LEARNING_PATH_MIN_SHARED_TERMS
 
 
 def _sign(difference):
-    return (difference > 0) - (difference < 0)
+    """+1 when positive, -1 when negative, 0 when zero."""
+    raise NotImplementedError
 
 
 def _usable_part_names(holder, target):
     """The target's part names, only when the holder shares a file with it."""
-    if holder.materials & target.materials:
-        return target.part_names
-    return ()
+    raise NotImplementedError
 
 
 def name_use(holder, target):
     """Share of the holder's sentences naming the target or one of its parts."""
-    names = [set(stems) for _, stems in _usable_part_names(holder, target)]
-    if target.name:
-        names.insert(0, set(target.name))
-    if not names or not holder.sentence_terms:
-        return 0.0
-    return sum(
-        1 for stems in holder.sentence_terms if any(needed <= set(stems) for needed in names)
-    ) / len(holder.sentence_terms)
+    raise NotImplementedError
 
 
 def named_parts(holder, target):
     """Titles of the target's parts that the holder names."""
-    return [
-        title for title, stems in _usable_part_names(holder, target)
-        if any(set(stems) <= set(sentence) for sentence in holder.sentence_terms)
-    ]
+    raise NotImplementedError
 
 
 def name_vote(prerequisite, dependent):
-    if prerequisite.name and set(prerequisite.name) == set(dependent.name):
-        return 0, {"use": 0.0, "use_back": 0.0}
-    use, use_back = name_use(dependent, prerequisite), name_use(prerequisite, dependent)
-    record = {"use": round(use, 3), "use_back": round(use_back, 3)}
-    parts = named_parts(dependent, prerequisite)
-    if parts:
-        record["parts"] = parts
-    return _sign(use - use_back), record
+    """+1 when the dependent names the prerequisite more than the reverse, with the numbers behind it."""
+    raise NotImplementedError
 
 
 def log_likelihood(count_inside, total_inside, count_outside, total_outside):
     """(G2, p-value) of SciPy's G-test for "this term is characteristic of the inside text"."""
-    statistic, p_value, _dof, _expected = chi2_contingency(
-        [[count_inside, total_inside - count_inside], [count_outside, total_outside - count_outside]],
-        correction=False,
-        lambda_="log-likelihood",
-    )
-    return statistic, p_value
+    raise NotImplementedError
 
 
 def find_term_owners(texts):
     """{stem: concept id} for terms significantly over-represented in one concept."""
-    counts = {text.id: Counter(term for passage in text.passages for term in passage) for text in texts}
-    sizes = {concept_id: sum(counter.values()) for concept_id, counter in counts.items()}
-    grand_total = sum(sizes.values())
-    owners = {}
-    for term in {term for counter in counts.values() for term in counter}:
-        users = [concept_id for concept_id in counts if counts[concept_id][term]]
-        total_use = sum(counts[concept_id][term] for concept_id in users)
-        if len(users) < 2 or total_use == grand_total:
-            continue
-        best_score, best_owner = None, None
-        for concept_id in users:
-            inside = counts[concept_id][term]
-            outside_size = grand_total - sizes[concept_id]
-            if not outside_size or inside / sizes[concept_id] <= (total_use - inside) / outside_size:
-                continue
-            score, p_value = log_likelihood(inside, sizes[concept_id], total_use - inside, outside_size)
-            if p_value < SIGNIFICANCE_LEVEL and (best_score is None or score >= best_score):
-                best_score, best_owner = score, concept_id
-        if best_owner is not None:
-            owners[term] = best_owner
-    return owners
+    raise NotImplementedError
 
 
 def term_use(holder, target, term_owners, min_terms=1):
     """Share of the holder's passages using at least min_terms of the target's owned terms."""
-    passages = [passage for passage in holder.passages if passage]
-    if not passages:
-        return 0.0
-    return sum(
-        1 for passage in passages
-        if len({term for term in passage if term_owners.get(term) == target.id}) >= min_terms
-    ) / len(passages)
+    raise NotImplementedError
 
 
 def owned_words(holder, owner, term_owners):
-    return sorted({
-        holder.spelling.get(term, term)
-        for passage in holder.passages for term in passage
-        if term_owners.get(term) == owner.id
-    })
+    """The owner's owned words that the holder uses, as real words."""
+    raise NotImplementedError
 
 
 def term_vote(prerequisite, dependent, term_owners, min_terms=1):
-    use = term_use(dependent, prerequisite, term_owners, min_terms)
-    use_back = term_use(prerequisite, dependent, term_owners, min_terms)
-    record = {"owned": owned_words(dependent, prerequisite, term_owners),
-              "use": round(use, 3), "use_back": round(use_back, 3)}
-    if min_terms > 1:
-        record.update(
-            owned_back=owned_words(prerequisite, dependent, term_owners),
-            single_word_use=round(term_use(dependent, prerequisite, term_owners), 3),
-            single_word_use_back=round(term_use(prerequisite, dependent, term_owners), 3),
-        )
-    return _sign(use - use_back), record
+    """+1 when the dependent uses the prerequisite's owned words more than the reverse, with the numbers."""
+    raise NotImplementedError
+
+
+def _count_pdf_orders(first, second, positions):
+    """(PDFs teaching both concepts, how many of them teach first before second)."""
+    raise NotImplementedError
 
 
 def order_vote(prerequisite, dependent, positions):
     """PDF order, only when two or more PDFs teach both and all agree."""
-    shared = [spots for spots in positions.values() if prerequisite.id in spots and dependent.id in spots]
-    first_count = sum(1 for spots in shared if spots[prerequisite.id] < spots[dependent.id])
-    record = {"pdfs": len(shared), "agree": max(first_count, len(shared) - first_count)}
-    if len(shared) < 2:
-        return 0, record
-    if first_count == len(shared):
-        return 1, record
-    if first_count == 0:
-        return -1, record
-    return 0, record
+    raise NotImplementedError
 
 
 def shared_pdf_order(first, second, positions):
     """(direction, pdfs) from every PDF that teaches both concepts."""
-    shared = [spots for spots in positions.values() if first.id in spots and second.id in spots]
-    if not shared:
-        return None, 0
-    first_count = sum(1 for spots in shared if spots[first.id] < spots[second.id])
-    if first_count == len(shared):
-        return 1, len(shared)
-    if first_count == 0:
-        return -1, len(shared)
-    return 0, len(shared)
+    raise NotImplementedError
 
 
 def reference_uses(earlier, later, term_owners, min_terms=1):
     """How much each concept refers to the other, by name and by owned terms."""
-    same_name = bool(earlier.name) and set(earlier.name) == set(later.name)
-    return {
-        "later_names_earlier": 0.0 if same_name else name_use(later, earlier),
-        "earlier_names_later": 0.0 if same_name else name_use(earlier, later),
-        "later_uses_earlier_terms": term_use(later, earlier, term_owners, min_terms),
-        "earlier_uses_later_terms": term_use(earlier, later, term_owners, min_terms),
-        "later_uses_earlier_word": term_use(later, earlier, term_owners),
-        "earlier_uses_later_word": term_use(earlier, later, term_owners),
-    }
+    raise NotImplementedError
 
 
 def heading_stems(text):
     """The stems of every heading the concept's members sit under."""
-    return text.headings
+    raise NotImplementedError
 
 
 def _named_by(text, heading):
-    return bool(text.name) and set(text.name) <= heading
+    """True when the heading contains every stem of the concept's name."""
+    raise NotImplementedError
 
 
 def heading_vote(prerequisite, dependent):
     """+1 when the dependent sits under a heading naming the prerequisite."""
-    under = any(_named_by(prerequisite, heading) for heading in heading_stems(dependent))
-    under_back = any(_named_by(dependent, heading) for heading in heading_stems(prerequisite))
-    return _sign(under - under_back), {"under": under, "under_back": under_back}
+    raise NotImplementedError
 
 
 def presented_in_parallel(first, second):
     """Both sit under one heading that names neither."""
-    return any(
-        not _named_by(first, heading) and not _named_by(second, heading)
-        for heading in heading_stems(first) & heading_stems(second)
-    )
+    raise NotImplementedError
 
 
 def read_clues(prerequisite, dependent, term_owners, positions, min_terms=1):
     """(votes, records): each clue's vote and the numbers behind it, each clue read once."""
-    name = name_vote(prerequisite, dependent)
-    shared_terms = term_vote(prerequisite, dependent, term_owners, min_terms)
-    heading = heading_vote(prerequisite, dependent)
-    order = order_vote(prerequisite, dependent, positions)
-    votes = {
-        "name": name[0],
-        "terms": shared_terms[0],
-        "heading": heading[0],
-        "order": order[0],
-    }
-    records = {"name": name[1], "terms": shared_terms[1], "heading": heading[1], "order": order[1]}
-    return votes, records
+    raise NotImplementedError

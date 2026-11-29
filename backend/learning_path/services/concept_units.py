@@ -1,148 +1,192 @@
 """A topic's grouped learning objects as ordered concepts."""
 
-from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
 from course.version_assignment import assign_group_versions
-from lessons.services.concept_bundles import ordered_members
+from lessons.services.concept_bundles import material_order, ordered_members
 
 
 @dataclass(frozen=True)
 class Concept:
     """A LearningObjectGroup with a learning object's fields."""
 
-    id: int
-    title: str
-    content: str
-    section_title: str
-    kind: str
-    order: int
-    group: Any = field(repr=False, default=None)
-    representative: Any = field(repr=False, default=None)
-    members: tuple = field(repr=False, default=())
+    id: int         # group's id
+    title: str      # group's label / rep's title
+    content: str    # rep LO's text (ang mismong content)
+    section_title: str  # heading the rep sits under in its PDF
+    kind: str       # text / image
+    order: int      # iya position sa topic's document order (LO [106] --> position [0])
+    representative: Any = field(repr=False, default=None) #  the one learning object the concept is shown as. The review screen and the student app use it to get the concept's Standard text, versions and questions.
+    members: tuple = field(repr=False, default=()) # this holds EVERY learning object of the CONCEPT, from every PDF, in reading order.
 
+
+    # "Which uploaded PDFs is this concept found in?"
     @property
     def source_material_ids(self):
         """The uploaded PDFs that contributed to this concept."""
-        return sorted({item.material_id for item in self.members})
+        material_ids = set()
+        
+        for member in self.members:
+            material_ids.add(member.material_id)
+            
+        return sorted(material_ids)
+    # RESULT: a sorted list of the PDF ids the concept appears in, with no repeats. For concept 107 that's [21, 22]
 
+# "In each PDF, what ORDER do the concepts appear in?"
+def _material_positions(concept_groups):
+    """{material_id: {concept index: position}}: each file's own sequence."""
+    
+    # PART 1: group the learning objects by PDF, noting each one's order and concept.
+    # Will become {material id: list of (order, concept index)}
+    placements_by_pdf = {}
+    
+    for concept_index, concept_group in enumerate(concept_groups):
+        for learning_object in concept_group["members"]:
+            material_id = learning_object.material_id
+            
+            if material_id not in placements_by_pdf:
+                placements_by_pdf[material_id] = []
+            
+            placement = (learning_object.order, concept_index)
+            
+            placements_by_pdf[material_id].append(placement)
 
-def _member_scan_key(learning_object, material_rank):
-    """Where a chunk sits when the topic's PDFs are read one after another."""
-    return (
-        material_rank.get(learning_object.material_id, len(material_rank)),
-        learning_object.order,
-        learning_object.id,
-    )
-
-
-def _material_rank(node):
-    """Upload order of the topic's materials, oldest first."""
-    materials = node.materials.order_by("created_at", "id").values_list("id", flat=True)
-    return {material_id: index for index, material_id in enumerate(materials)}
-
-
-def _material_positions(records):
-    """{material_id: {record index: position}}: each file's own sequence."""
-    first_seen = defaultdict(dict)
-    for index, record in enumerate(records):
-        for item in record["members"]:
-            key = (item.order, item.id)
-            current = first_seen[item.material_id].get(index)
-            if current is None or key < current:
-                first_seen[item.material_id][index] = key
-
+    # PART 2: for each PDF, list its concepts in the order they first appear.
+    # Will become {material id: {concept index: position}}
     positions = {}
-    for material_id, keys in first_seen.items():
-        ordered = sorted(keys, key=keys.get)
-        positions[material_id] = {index: position for position, index in enumerate(ordered)}
+    
+    for material_id, placements in placements_by_pdf.items():
+        concept_positions = {}
+        
+        for order, concept_index in sorted(placements):
+            if concept_index not in concept_positions:
+                next_position = len(concept_positions)
+                concept_positions[concept_index] = next_position
+        
+        positions[material_id] = concept_positions
+    
     return positions
+# RESULT: for each PDF id, a dict {concept index: position} giving the order its concepts first appear. For topic 19, PDF 22 is {1: 0, 0: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6}
 
+# "Which PDF's order do we follow first?"
+def _pdf_reading_order(positions, material_rank):
+    """The PDF ids in the order to read them: most concepts first, then earliest upload."""
+    
+    sort_keys = []
+    
+    # assign each PDF's info (pila ka concepts, unsay upload order niya)
+    for material_id, concept_positions in positions.items():
+        concept_count = len(concept_positions)
+        upload_rank = material_rank[material_id]
+        
+        sort_keys.append((-concept_count, upload_rank, material_id))
+    
+    pdfs_in_reading_order = []
+    
+    for negative_count, upload_rank, material_id in sorted(sort_keys):
+        pdfs_in_reading_order.append(material_id)
+        
+    return pdfs_in_reading_order
+# RESULT: a list of PDF ids in the order to read them, the leading PDF first. For topic 19 it is [21, 22]
 
-def _reference_ranking(positions, material_rank):
-    """Which file settles a tie: most concepts, then earliest upload."""
-    ranked = sorted(
-        positions,
-        key=lambda material_id: (
-            -len(positions[material_id]),
-            material_rank.get(material_id, len(material_rank)),
-            material_id,
-        ),
-    )
-    return {material_id: rank for rank, material_id in enumerate(ranked)}
-
-
-def _order_records(records, material_rank):
-    """Follow the reference file; a concept it lacks goes right after the one its own file puts before it."""
-    positions = _material_positions(records)
-    reference = _reference_ranking(positions, material_rank)
-    order = []
-    for material_id in sorted(positions, key=reference.get):
-        sequence = sorted(positions[material_id], key=positions[material_id].get)
-        for place, index in enumerate(sequence):
-            if index in order:
+# "How do we combine each PDFs order into ONE order for the topic?"
+def _merge_pdf_orders(concept_groups, material_rank):
+    """Merge the PDFs' concept orders into one: follow the first PDF, then slot in what it lacks."""
+    
+    #get EACH PDF's own concept order
+    positions = _material_positions(concept_groups)
+    
+    merged_order = []
+    
+    for material_id in _pdf_reading_order(positions, material_rank):
+        sequence = list(positions[material_id])
+        
+        for position_in_pdf, concept_index in enumerate(sequence):
+            #already in the list? basically just a guard
+            if concept_index in merged_order:
                 continue
-            before = next((sequence[back] for back in range(place - 1, -1, -1) if sequence[back] in order), None)
-            after = next((later for later in sequence[place + 1:] if later in order), None)
-            if before is not None:
-                order.insert(order.index(before) + 1, index)
-            elif after is not None:
-                order.insert(order.index(after), index)
+            
+            #naay concept before ani sa diri na PDF?
+            if position_in_pdf > 0:
+                previous_concept = sequence[position_in_pdf - 1]
+                insert_at = merged_order.index(previous_concept) + 1
             else:
-                order.append(index)
-    return [records[index] for index in order]
+            #first concept sa kani nga PDF
+                insert_at = len(merged_order)
+                
+                for later_concept in sequence[position_in_pdf + 1:]:
+                    if later_concept in merged_order:
+                        insert_at = merged_order.index(later_concept)
+                        break
+                    
+            merged_order.insert(insert_at, concept_index)
+    
+    
+    ordered_concept_groups = []
+    
+    for concept_index in merged_order:
+        ordered_concept_groups.append(concept_groups[concept_index])
+        
+    
+    return ordered_concept_groups
+# RESULT: a list of the concept groups in the topic's ONE order. For topic 19 it is groups 106, 107, 108, 109, 110, 111, 112
 
-
+#"What are this topic's concepts, in order?" ENTRY POINT NIII
 def concepts_for_topic(node):
     """The topic's concepts, in document order."""
-    material_rank = _material_rank(node)
-
-    records = []
-    for group in node.learning_object_groups.prefetch_related(
-        "learning_objects__material",
-    ):
+    #PART 1 --> rank the PDFs by upload
+    material_rank = {}
+    
+    for rank, material_id in enumerate(material_order(node)):
+        material_rank[material_id] = rank
+        
+    #PART 2 --> collect each group with its learning objs
+    concept_groups = []
+    
+    for group in node.learning_object_groups.prefetch_related("learning_objects__material"):
         members = ordered_members(group, ranked=material_rank)
+        
         if not members:
             continue
-        records.append({"group": group, "members": members})
-
-    records = _order_records(records, material_rank)
-
+        
+        concept_groups.append({"group": group, "members": members})
+        
+    #PART 3 --> put the concept groups in the topic's ONE order
+    concept_groups = _merge_pdf_orders(concept_groups, material_rank)
+    
+    #PART 4 --> turn each concept group into a Concept object
     concepts = []
-    for position, record in enumerate(records):
-        group, members = record["group"], record["members"]
+    
+    for position, concept_group in enumerate(concept_groups):
+        group = concept_group["group"]
+        members = concept_group["members"]
         representative = _representative_for(group, members)
-        ordered = sorted(members, key=lambda item: _member_scan_key(item, material_rank))
-        concepts.append(
-            Concept(
-                id=group.id,
-                title=(group.label or representative.title or "").strip(),
-                content=representative.content or "",
-                section_title=representative.section_title or "",
-                kind=representative.kind,
-                order=position,
-                group=group,
-                representative=representative,
-                members=tuple(ordered),
-            )
+        
+        concept = Concept(
+            id=group.id,
+            title=group.label.strip(),
+            content=representative.content,
+            section_title=representative.section_title,
+            kind=representative.kind,
+            order=position,
+            representative=representative,
+            members=tuple(members),
         )
+        
+        concepts.append(concept)
+    
     return concepts
+# RESULT: a list of Concept objects in the topic's order. For topic 19 it is 7 concepts: ids 106, 107, 108, 109, 110, 111, 112
 
 
 def _representative_for(group, members):
     """The member whose text is the concept's Standard version."""
-    try:
-        representative_id = assign_group_versions(group).get("representative_id")
-    except Exception:
-        representative_id = None
-
-    if representative_id is not None:
-        for item in members:
-            if item.id == representative_id:
-                return item
-
-    for item in members:
-        if item.represented_by_id is None:
-            return item
-    return members[0]
+    representative_id = assign_group_versions(group).get("representative_id")
+    
+    #once makuha ang id sa rep, fetch ang mismong object
+    for learning_object in members:
+        if learning_object.id == representative_id:
+            return learning_object
+        
+    return members[0] #which happens when the Standard PDF was deleted.
