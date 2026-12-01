@@ -39,8 +39,7 @@ JUDGE_PROMPT = """You are a strict fact-checker for a science lesson for young
 learners. You are given SOURCE passages taken from the lesson's own materials,
 and one draft quiz question with the answer it claims is correct.
 
-Decide ONLY from SOURCE. Do not use outside knowledge. If SOURCE does not say
-it, it is not supported -- even if you know it to be true in general.
+{rule}
 
 Return one JSON object:
 - verdict: "supported" if SOURCE states or directly implies that the claimed
@@ -57,6 +56,23 @@ SOURCE:
 DRAFT QUESTION:
 {draft}
 """
+
+STRICT_JUDGE_RULE = """Decide ONLY from SOURCE. Do not use outside knowledge. If SOURCE does not say
+it, it is not supported -- even if you know it to be true in general."""
+
+# The rule for a generated higher-order (HOTS) draft. Its answer is reasoned
+# out rather than copied, and a concept's text is often a single line, so the
+# strict rule rejected nearly every HOTS draft. This one still rejects a
+# contradicted answer and a question about something SOURCE never names.
+HOT_JUDGE_RULE = """This is a higher-order question: its answer is meant to be reasoned out, not
+copied from SOURCE. Mark it "supported" when the claimed answer follows by
+reasonable inference from SOURCE, or when the question is about the topic
+SOURCE names and the claimed answer is basic, widely accepted knowledge about
+that topic that nothing in SOURCE contradicts. Mark it "contradicted" when
+SOURCE, or that basic knowledge, shows a different option is correct. Mark it
+"unsupported" when the question is about something SOURCE does not name at all
+(for example, rules for writing quiz questions), or when the claimed answer is
+doubtful or a matter of opinion."""
 
 JUDGE_SCHEMA = {
     "type": "object",
@@ -85,9 +101,10 @@ def _judge_call(prompt):
     return json.loads(raw)
 
 
-def judge(question, passages):
-    """(verdict, supported_answer, problem) for one draft and its passages."""
+def judge(question, passages, lenient=False):
+    """(verdict, supported_answer, problem) for one draft and its passages; lenient applies the HOTS rule."""
     prompt = JUDGE_PROMPT.format(
+        rule=HOT_JUDGE_RULE if lenient else STRICT_JUDGE_RULE,
         passages="\n\n".join(
             f"[{index + 1}] ({chunk['concept']}) {chunk['text']}"
             for index, chunk in enumerate(passages)
@@ -122,7 +139,10 @@ def verify(question, source):
         }
 
     try:
-        verdict, supported_answer, problem = judge(question, [source])
+        verdict, supported_answer, problem = judge(
+            question, [source],
+            lenient=settings.QUESTION_HOT_LENIENT_CHECK and question.thinking_order == "HOT",
+        )
     except Exception as exc:
         logger.warning("Judge call failed for draft %s: %s", question.id, exc)
         return {

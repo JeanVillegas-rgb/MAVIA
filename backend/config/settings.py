@@ -384,6 +384,16 @@ QUESTION_JUDGE_TIMEOUT = int(
 )
 # Sampling temperature and output budget of one checking call. The reply is a
 # three-field verdict, so 512 tokens is ample; 0.0 keeps the verdict repeatable.
+# Whether a generated HOTS draft is checked with the relaxed rule
+# (grounding.HOT_JUDGE_RULE): reasoning and basic knowledge about the concept's
+# topic count as support. False holds HOTS drafts to the strict LOTS rule.
+QUESTION_HOT_LENIENT_CHECK = os.getenv(
+    "QUESTION_HOT_LENIENT_CHECK", "True"
+).lower() in {"1", "true", "yes"}
+# A draft written as HOTS stays HOTS when the Bloom classifier gives analyze +
+# evaluate at least this probability, even if a LOTS level is the likeliest.
+# 0.5 or more turns the allowance off (the classifier's own label then decides).
+QUESTION_HOT_MIN_PROBABILITY = float(os.getenv("QUESTION_HOT_MIN_PROBABILITY", "0.35"))
 QUESTION_JUDGE_TEMPERATURE = float(os.getenv("QUESTION_JUDGE_TEMPERATURE", "0.0"))
 QUESTION_JUDGE_MAX_TOKENS = int(os.getenv("QUESTION_JUDGE_MAX_TOKENS", "512"))
 
