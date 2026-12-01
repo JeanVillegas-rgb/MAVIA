@@ -49,11 +49,27 @@ TIER_LEVELS = {
     "HOT": ("analyze", "evaluate"),
 }
 
+GROUNDING_RULES = {
+    "LOT": _GROUNDING_RULE,
+    # HOTS answers are reasoned out, not copied, and a concept's text is often
+    # only a sentence or a heading; holding them to the LOTS rule left such
+    # concepts with no HOTS questions at all. The checker applies the same
+    # relaxed rule (grounding.HOT_JUDGE_RULE).
+    "HOT": (
+        "Base every question on the topic the content below names. Build on the facts it "
+        "states; you may also use basic, widely accepted facts about that same topic that a "
+        "textbook on it would state, as long as nothing in the content says otherwise. Do not "
+        "ask about anything the content does not name.\n"
+        "The correct answer must follow from those facts by reasoning. Every wrong choice must "
+        "be clearly wrong by the same facts.\n"
+    ),
+}
+
 TIER_NOTES = {
     "LOT": "",
     "HOT": (
-        "Every fact a question needs must be stated in the content; the step that connects "
-        "those facts is the learner's to make, so the answer is not written word for word in the content.\n"
+        "The step that connects the facts is the learner's to make, so the answer is not "
+        "written word for word in the content.\n"
     ),
 }
 
@@ -63,14 +79,20 @@ ITEM_RULES = (
     "- Word each question positively; avoid NOT and EXCEPT."
 )
 
+# The content goes last, fenced, after every writing rule: when it came before
+# the format rules, a model given a one-line concept wrote questions about the
+# rules themselves ("How many choices must a multiple-choice question have?").
 PROMPT_TEMPLATE = (
-    "You are a quiz maker. Given the content below, write {count} questions.\n"
-    + _GROUNDING_RULE +
+    "You are a quiz maker. Given the content at the end, write {count} questions.\n"
+    "{grounding_rule}"
     "Write each question at one of these thinking levels, spread across them:\n{levels}\n{tier_note}\n"
     "Item-writing rules:\n{item_rules}\n\n"
-    "{format_request}\n\n"
-    "Content:\n{content}\n\n"
-    "{format_instructions}\n\n"
+    "{format_request}\n"
+    "{format_instructions}\n"
+    "These rules tell you how to write the questions. They are not lesson content: "
+    "never ask about them.\n\n"
+    "Content (the lesson material; ask about this):\n"
+    "<<<CONTENT\n{content}\nCONTENT>>>\n\n"
     "Respond ONLY with valid JSON, no other text. Every question object must\n"
     "carry a \"format\" field saying which kind it is. Use this exact structure:\n"
     '{{"questions": [{question_schema}]}}'
@@ -209,6 +231,7 @@ def _build_prompt(content, thinking_order, format_split, correction=""):
     prompt = PROMPT_TEMPLATE.format(
         count=sum(format_split.values()),
         content=content,
+        grounding_rule=GROUNDING_RULES[thinking_order],
         levels="\n".join(f"- {THINKING_LEVELS[level]}" for level in TIER_LEVELS[thinking_order]),
         tier_note=TIER_NOTES[thinking_order],
         item_rules=ITEM_RULES,

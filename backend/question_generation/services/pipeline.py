@@ -284,9 +284,14 @@ def finalize_node_questions(node, classifier, on_event=None, stats=None, append=
             continue
         seen.add(key)
 
-        classification = classifier.classify(draft.question_text)
+        classification = classifier.classify_draft(draft.question_text, written_as=draft.thinking_order)
         bloom_level = classification["bloom_level"]
         thinking_order = classification["thinking_order"]
+        if classification.get("near_miss"):
+            print(
+                f'  ~ kept as HOT: the classifier gives HOTS {classification["hot_probability"]:.0%} '
+                f'— "{draft.question_text}"'
+            )
 
         if bloom_level in UNASSESSABLE_BLOOM_LEVELS or thinking_order is None:
             excluded_create += 1
