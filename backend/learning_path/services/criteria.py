@@ -1,15 +1,14 @@
 """Prerequisite links inside one topic (criteria v7.0). Writes nothing."""
 
 from . import tracing
-from .clues import (
-    MIN_SHARED_TERMS, find_term_owners, heading_vote, order_vote,
-    presented_in_parallel, read_clues, reference_uses, shared_pdf_order,
-)
+from .clue_voting import heading_vote, order_vote, read_clues
+from .clues import MIN_SHARED_TERMS, presented_in_parallel, reference_uses, shared_pdf_order
 from .concept_text import material_positions, prepare
 from .fusion import (
     ACCEPTED, DISAGREE, NONE_SHARED, PENDING, SHARED,
     PairFacts, reference_verdict,
 )
+from .term_owners import find_term_owners
 
 RULE = "reference-order"
 VERSION = "7.0"
