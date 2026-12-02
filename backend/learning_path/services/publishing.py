@@ -9,7 +9,7 @@ from django.utils import timezone
 from ..models import ConceptPrerequisite, LearningPathStep
 from . import criteria, tracing
 from .concept_units import concepts_for_topic
-from .fusion import ACCEPTED, PENDING
+from .link_decision import ACCEPTED, PENDING
 
 
 class LoopError(ValueError):

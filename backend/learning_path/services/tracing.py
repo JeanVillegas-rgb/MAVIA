@@ -4,7 +4,7 @@ from config.console import name
 
 from .clues import MIN_SHARED_TERMS
 from .concept_text import stem_text
-from .fusion import ACCEPTED, DISAGREE, NONE_SHARED, PENDING
+from .link_decision import ACCEPTED, DISAGREE, NONE_SHARED, PENDING
 from .term_owners import SIGNIFICANCE_LEVEL
 
 HELD_BACK = {
