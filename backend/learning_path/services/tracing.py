@@ -3,7 +3,7 @@
 from config.console import name
 
 from .clues import MIN_SHARED_TERMS, SIGNIFICANCE_LEVEL
-from .concept_text import terms
+from .concept_text import stem_text
 from .fusion import ACCEPTED, DISAGREE, NONE_SHARED, PENDING
 
 HELD_BACK = {
@@ -61,7 +61,7 @@ def log_concepts(texts, owners):
         "  concept a passage is talking about, even when it never says the concept's name.",
     )
     for text in texts:
-        words = sorted(text.spelling.get(stem, stem) for stem in owned.get(text.id, []))
+        words = sorted(text.original_spelling.get(stem, stem) for stem in owned.get(text.id, []))
         _say(f"  {name(text.concept.title)}: {', '.join(words) or '-'}")
 
     pairs = len(texts) * (len(texts) - 1) // 2
@@ -84,7 +84,7 @@ def _of(share, total):
 def _names_section(holder, target):
     """A heading the holder sits under that names the target."""
     for section in sorted(holder.sections):
-        if target.name and set(target.name) <= set(terms(section)):
+        if target.name and set(target.name) <= set(stem_text(section)):
             return f'"{section}"'
     return "a heading"
 
@@ -92,7 +92,7 @@ def _names_section(holder, target):
 def _shared_section(first, second):
     """A heading both sit under that names neither."""
     for section in sorted(first.sections & second.sections):
-        stems = set(terms(section))
+        stems = set(stem_text(section))
         if not (first.name and set(first.name) <= stems) and not (second.name and set(second.name) <= stems):
             return f'"{section}"'
     return "one heading"

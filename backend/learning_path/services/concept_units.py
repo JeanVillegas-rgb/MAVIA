@@ -34,40 +34,41 @@ class Concept:
     # RESULT: a sorted list of the PDF ids the concept appears in, with no repeats. For concept 107 that's [21, 22]
 
 # "In each PDF, what ORDER do the concepts appear in?"
-def _material_positions(concept_groups):
-    """{material_id: {concept index: position}}: each file's own sequence."""
-    
+def pdf_positions(keyed_members):
+    """{material id: {concept key: position}}: each PDF's own concept order."""
+
     # PART 1: group the learning objects by PDF, noting each one's order and concept.
-    # Will become {material id: list of (order, concept index)}
+    # Will become {material id: list of (order, concept key)}
     placements_by_pdf = {}
-    
-    for concept_index, concept_group in enumerate(concept_groups):
-        for learning_object in concept_group["members"]:
+
+    for concept_key, members in keyed_members:
+        for learning_object in members:
             material_id = learning_object.material_id
-            
+
             if material_id not in placements_by_pdf:
                 placements_by_pdf[material_id] = []
-            
-            placement = (learning_object.order, concept_index)
-            
+
+            placement = (learning_object.order, concept_key)
+
             placements_by_pdf[material_id].append(placement)
 
     # PART 2: for each PDF, list its concepts in the order they first appear.
-    # Will become {material id: {concept index: position}}
+    # Will become {material id: {concept key: position}}
     positions = {}
-    
+
     for material_id, placements in placements_by_pdf.items():
         concept_positions = {}
-        
-        for order, concept_index in sorted(placements):
-            if concept_index not in concept_positions:
+
+        for order, concept_key in sorted(placements):
+            if concept_key not in concept_positions:
                 next_position = len(concept_positions)
-                concept_positions[concept_index] = next_position
-        
+                concept_positions[concept_key] = next_position
+
         positions[material_id] = concept_positions
-    
+
     return positions
-# RESULT: for each PDF id, a dict {concept index: position} giving the order its concepts first appear. For topic 19, PDF 22 is {1: 0, 0: 1, 2: 2, 3: 3, 4: 4, 5: 5, 6: 6}
+# RESULT: for each PDF id, a dict {concept key: position} giving the order its concepts first appear. The key is whatever the caller passed: a concept index in stage 1, a concept id in stage 2
+
 
 # "Which PDF's order do we follow first?"
 def _pdf_reading_order(positions, material_rank):
@@ -95,7 +96,13 @@ def _merge_pdf_orders(concept_groups, material_rank):
     """Merge the PDFs' concept orders into one: follow the first PDF, then slot in what it lacks."""
     
     #get EACH PDF's own concept order
-    positions = _material_positions(concept_groups)
+    keyed_members = []
+
+    for concept_index, concept_group in enumerate(concept_groups):
+        keyed_members.append((concept_index, concept_group["members"]))
+
+    positions = pdf_positions(keyed_members)
+    
     
     merged_order = []
     
