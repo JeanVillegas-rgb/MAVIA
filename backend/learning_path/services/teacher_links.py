@@ -55,9 +55,18 @@ def move_link(node, prerequisite_id, dependent_id):
     raise NotImplementedError
 
 
+# "Did a teacher change a link after the path was last published?"
 def changed_since_publish(node):
     """True when a teacher changed a link after the path was last saved."""
-    raise NotImplementedError
+    # PART 1: the last publish time; never published means nothing changed since.
+    step = LearningPathStep.objects.filter(outline_node=node).order_by("-published_at").first()
+
+    if step is None:
+        return False
+
+    # PART 2: any link a teacher decided after that time.
+    return ConceptPrerequisite.objects.filter(outline_node=node, decided_at__gt=step.published_at).exists()
+# RESULT: True or False. Topic 19 -> False (no teacher decisions yet)
 
 
 _INVALID_UNDO = "That undo is not valid. Refresh the page."

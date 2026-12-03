@@ -6,7 +6,7 @@ from django.utils import timezone
 from ..models import ConceptPrerequisite, LearningPathStep
 from . import tracing
 from .concept_units import concepts_for_topic
-from .link_saving import find_path, refresh_prerequisites
+from .link_saving import refresh_prerequisites
 
 
 class LoopError(ValueError):
@@ -176,28 +176,3 @@ def order_with_links(concepts, links):
     tracing.log_order(learning_path, depth, links, rounds)
     return learning_path, depth
 # RESULT: (concepts in learning order, {id: level}). Topic 19 -> 106, 107, 108, 109, 110, 111, 112; depth 109: 1, 111: 2, 112: 1
-
-
-# "Which links does a longer chain already say?"
-def redundant_links(links):
-    """Links a longer chain already implies: A->C when A->B->C exists."""
-    # PART 1: the link map {concept id: [the concept ids it links to]}.
-    successors = {}
-
-    for before, after in links:
-        if before not in successors:
-            successors[before] = []
-
-        successors[before].append(after)
-
-    # PART 2: A -> C is redundant when another link out of A (A -> B) still leads on to C.
-    redundant = set()
-
-    for before, after in links:
-        for following in successors[before]:
-            if following != after and find_path(successors, following, after) is not None:
-                redundant.add((before, after))
-                break
-
-    return redundant
-# RESULT: a set of the redundant links. Topic 19 -> {(108, 111)}; topic 2 -> 12 of its 25 links
