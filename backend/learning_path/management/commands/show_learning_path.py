@@ -7,7 +7,8 @@ from django.core.management.base import BaseCommand, CommandError
 from learning_path.models import ConceptPrerequisite
 from learning_path.services import build_topic_path, criteria, get_published_path
 from learning_path.services.concept_units import concepts_for_topic
-from learning_path.services.publishing import hold_loop_links, order_with_links
+from learning_path.services.link_saving import hold_loop_links
+from learning_path.services.path_order import order_with_links
 from lessons.models import OutlineNode
 
 

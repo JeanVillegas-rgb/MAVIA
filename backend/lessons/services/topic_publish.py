@@ -316,7 +316,7 @@ def run_topic_publish(course, node, set_confirmed, on_event=None):
     path_summary = None
     path_error = ""
     if ready:
-        from learning_path.services.publishing import publish_learning_path
+        from learning_path.services.path_order import publish_learning_path
 
         emit("path_started", "Building the learning path", node_id=node.id)
         try:

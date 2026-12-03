@@ -6,7 +6,7 @@ from lessons.services.concept_bundles import bundle_text
 
 from ..models import ConceptPrerequisite
 from .concept_units import concepts_for_topic
-from .publishing import order_with_links, path_links, redundant_links
+from .path_order import order_with_links, path_links, redundant_links
 from .reasons import link_reason
 from .teacher_links import changed_since_publish
 

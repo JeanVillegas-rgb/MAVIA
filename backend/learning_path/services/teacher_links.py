@@ -7,7 +7,7 @@ from django.utils.dateparse import parse_datetime
 from lessons.models import LearningObjectGroup
 
 from ..models import ConceptPrerequisite, LearningPathStep
-from .publishing import find_path
+from .link_saving import find_path
 
 
 class LinkError(ValueError):

@@ -7,7 +7,7 @@ from lessons.models import OutlineNode
 from user.permissions import IsTeacherOrAdmin
 
 from .services import build_topic_path, get_published_path
-from .services.publishing import refresh_prerequisites
+from .services.link_saving import refresh_prerequisites
 from .services.teacher_links import LinkError, add_link, decide_link, move_link, restore_links
 
 

@@ -1,15 +1,14 @@
-"""Save a topic's learning path: its prerequisite links and its step order."""
+"""Order a topic's concepts by their saved links and save the order as the learning path's steps."""
 
 import heapq
-from collections import Counter, defaultdict
 
 from django.db import transaction
 from django.utils import timezone
 
 from ..models import ConceptPrerequisite, LearningPathStep
-from . import criteria, tracing
+from . import tracing
 from .concept_units import concepts_for_topic
-from .link_decision import ACCEPTED, PENDING
+from .link_saving import refresh_prerequisites
 
 
 class LoopError(ValueError):
@@ -18,11 +17,6 @@ class LoopError(ValueError):
 
 def publish_learning_path(node):
     """Derive the links, then save the path. The publish pipeline's single entry."""
-    raise NotImplementedError
-
-
-def refresh_prerequisites(node, concepts=None):
-    """Re-derive this topic's links, keeping every teacher decision."""
     raise NotImplementedError
 
 
@@ -39,21 +33,6 @@ def path_links(node, concept_ids):
 
 def order_with_links(concepts, links):
     """Kahn's sort over the links; returns (learning path, depth by id)."""
-    raise NotImplementedError
-
-
-def _stored_links(node):
-    """{(prerequisite id, dependent id): row} for the topic's stored links, locked."""
-    raise NotImplementedError
-
-
-def hold_loop_links(decisions, fixed_links=()):
-    """Make each accepted link that would close a loop pending; links against the document order are held first."""
-    raise NotImplementedError
-
-
-def find_path(successors, start, goal):
-    """The concept ids from start to goal following the links, or None when goal cannot be reached."""
     raise NotImplementedError
 
 
