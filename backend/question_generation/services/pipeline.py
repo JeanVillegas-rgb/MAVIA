@@ -8,6 +8,7 @@ from django.db.models import Q
 
 from config.console import name
 from question_generation.models import GeneratedQuestion
+from question_generation.tracing import detail, details_note, say
 
 from .bank_status import text_fingerprint
 from .bloom_classifier import classifier_loaded, get_classifier
@@ -39,7 +40,7 @@ def _print_node_summary(node, kept, rejected):
     ]
     now = " / ".join(f"{have[order]} {order}" for order in QUESTION_DISTRIBUTION)
     status = f"still short: {', '.join(short)}" if short else "meets the minimum"
-    print(
+    say(
         f"[Questions] {name(concept_name(node))}  added {len(kept)} ({breakdown}), "
         f"discarded {len(rejected)} -- now {now}, {status}  (object {node.id})"
     )
@@ -48,7 +49,7 @@ def _print_node_summary(node, kept, rejected):
 def _print_material_summary(material, node_count, all_questions, stats):
     counts = Counter(q.thinking_order for q in all_questions)
     distribution = ", ".join(f"{counts.get(order, 0)} {order}" for order in QUESTION_DISTRIBUTION)
-    print(
+    say(
         f"[Questions] PDF {material.id}  done: {len(all_questions)} questions for {node_count} concepts "
         f"({distribution}) from {stats['total_drafted']} drafts; "
         f"dropped {stats['ungrounded']} not grounded in the lesson, {stats['duplicates']} duplicates, "
@@ -121,7 +122,7 @@ def _draft_questions_for_node(
             )
             continue
         summary = " + ".join(f"{n} {fmt}" for fmt, n in padded.items())
-        print(f"[Questions] {name(concept_name(node))}  drafting {summary} {thinking_order} question(s)")
+        detail(f"[Questions] {name(concept_name(node))}  drafting {summary} {thinking_order} question(s)")
         def record_metrics(metrics, order=thinking_order):
             _emit(
                 on_event,
@@ -144,7 +145,7 @@ def _draft_questions_for_node(
             )
 
         def record_rate_limit_wait(seconds, retry, order=thinking_order):
-            print(f"[Questions] {name(concept_name(node))}  rate limit reached; waiting {seconds:.0f}s before retrying")
+            say(f"[Questions] {name(concept_name(node))}  rate limit reached; waiting {seconds:.0f}s before retrying")
             _emit(
                 on_event,
                 "groq_rate_limit_wait",
@@ -182,7 +183,7 @@ def _draft_questions_for_node(
         GeneratedQuestion.objects.bulk_create(batch)
         drafted += len(batch)
         for q in batch:
-            print(f'  Q: "{q.question_text}" [{q.question_format}, drafted]')
+            detail(f'  Q: "{q.question_text}" [{q.question_format}, drafted]')
         _emit(
             on_event, "questions_drafted",
             f"Saved {len(batch)} {thinking_order} draft(s)",
@@ -196,9 +197,9 @@ def _draft_questions_for_node(
 def _log_check(result):
     """Log the checker's verdict under the draft's line."""
     if result["reason"]:
-        print(f"      verdict: {result['verdict']} -- {result['reason']}")
+        detail(f"      verdict: {result['verdict']} -- {result['reason']}")
     else:
-        print(f"      verdict: {result['verdict']}")
+        detail(f"      verdict: {result['verdict']}")
 
 
 def _validate_drafts_for_node(node, on_event=None, stats=None):
@@ -210,7 +211,7 @@ def _validate_drafts_for_node(node, on_event=None, stats=None):
         return 0, []
 
     source = {"concept": concept_name(node), "text": concept_source_text(node)}
-    print(f'  checked against "{source["concept"]}": "{source["text"][:200]}..."')
+    detail(f'  checked against "{source["concept"]}": "{source["text"][:200]}..."')
     failures, reject_ids, unverified = [], [], 0
     for draft in drafts:
         result = verify(draft, source)
@@ -219,12 +220,12 @@ def _validate_drafts_for_node(node, on_event=None, stats=None):
         if result["passed"]:
             draft.check_result = result["verdict"]
             draft.save(update_fields=["check_result"])
-            print(f'  ✓ grounded — "{draft.question_text}"')
+            detail(f'  ✓ grounded — "{draft.question_text}"')
             _log_check(result)
             continue
         failures.append((draft.question_text, result["reason"]))
         reject_ids.append(draft.id)
-        print(f'  ⊘ ungrounded ({result["stage"]}) — "{draft.question_text}"')
+        detail(f'  ⊘ ungrounded ({result["stage"]}) — "{draft.question_text}"')
         _log_check(result)
         _emit(
             on_event, "question_ungrounded", draft.question_text,
@@ -276,7 +277,7 @@ def finalize_node_questions(node, classifier, on_event=None, stats=None, append=
         if key in seen:
             duplicates += 1
             reject_ids.append(draft.id)
-            print(f'  ⊘ duplicate — "{draft.question_text}"')
+            detail(f'  ⊘ duplicate — "{draft.question_text}"')
             _emit(
                 on_event, "question_dropped", draft.question_text,
                 reason="duplicate of an earlier question", node_id=node.id,
@@ -288,7 +289,7 @@ def finalize_node_questions(node, classifier, on_event=None, stats=None, append=
         bloom_level = classification["bloom_level"]
         thinking_order = classification["thinking_order"]
         if classification.get("near_miss"):
-            print(
+            detail(
                 f'  ~ kept as HOT: the classifier gives HOTS {classification["hot_probability"]:.0%} '
                 f'— "{draft.question_text}"'
             )
@@ -296,7 +297,7 @@ def finalize_node_questions(node, classifier, on_event=None, stats=None, append=
         if bloom_level in UNASSESSABLE_BLOOM_LEVELS or thinking_order is None:
             excluded_create += 1
             reject_ids.append(draft.id)
-            print(f'  ⊘ excluded ({bloom_level}) — "{draft.question_text}"')
+            detail(f'  ⊘ excluded ({bloom_level}) — "{draft.question_text}"')
             _emit(
                 on_event, "question_dropped", draft.question_text,
                 reason=f"{bloom_level}-level question cannot be assessed by MCQ/TF",
@@ -307,7 +308,7 @@ def finalize_node_questions(node, classifier, on_event=None, stats=None, append=
         if counts[thinking_order] >= caps.get(thinking_order, 0):
             trimmed += 1
             reject_ids.append(draft.id)
-            print(f'  ⊘ surplus {thinking_order} — "{draft.question_text}"')
+            detail(f'  ⊘ surplus {thinking_order} — "{draft.question_text}"')
             continue
 
         draft.bloom_level = bloom_level
@@ -316,7 +317,7 @@ def finalize_node_questions(node, classifier, on_event=None, stats=None, append=
         draft.status = "review" if draft.check_result == "unverified" else "final"
         counts[thinking_order] += 1
         keep.append(draft)
-        print(f'  ✓ {thinking_order} ({bloom_level}) — "{draft.question_text}"')
+        detail(f'  ✓ {thinking_order} ({bloom_level}) — "{draft.question_text}"')
 
     for thinking_order, cap in ({} if append else caps).items():
         short = cap - counts.get(thinking_order, 0)
@@ -363,8 +364,8 @@ def finalize_node_questions(node, classifier, on_event=None, stats=None, append=
             )
 
     if replaced:
-        print(f"replaced {replaced} existing rows for node {node.id}")
-    print(f"saved {len(keep)} questions for node {node.id}")
+        detail(f"replaced {replaced} existing rows for node {node.id}")
+    detail(f"saved {len(keep)} questions for node {node.id}")
 
     if stats is not None:
         stats["excluded_create"] = stats.get("excluded_create", 0) + excluded_create
@@ -388,7 +389,7 @@ def generate_questions_for_node(
     if append:
         orders, caps = top_up_plan(node)
         if not orders:
-            print(f"[Questions] {name(concept_name(node))}  already meets the minimum; nothing to add  (object {node.id})")
+            say(f"[Questions] {name(concept_name(node))}  already meets the minimum; nothing to add  (object {node.id})")
             _emit(
                 on_event, "node_already_met",
                 f"{concept_name(node)} already meets the minimum",
@@ -398,7 +399,7 @@ def generate_questions_for_node(
 
     GeneratedQuestion.objects.filter(node=node, status="draft").delete()
 
-    print(
+    detail(
         f"[Questions] CONCEPT: {name(concept_name(node))}  (object {node.id})\n"
         f"    REFERENCE CONTENT FOR THE QUESTIONS:\n{textwrap.indent(concept_source_text(node), '      ')}"
     )
@@ -457,11 +458,11 @@ def generate_questions_for_material(material, node_ids, on_event=None, *, append
     nodes = [node for node in candidates if is_concept_source(node)]
     if len(nodes) != len(candidates):
         skipped = ", ".join(f'"{node.title}" (#{node.id})' for node in candidates if node not in nodes)
-        print(
+        say(
             f"[Questions] skipping {len(candidates) - len(nodes)} learning object(s) taught through another "
             f"object's concept bundle; their questions belong to that bundle's lead: {skipped}"
         )
-    print(f"[Questions] PDF {material.id}  started: {len(nodes)} concept(s) to write questions for")
+    say(f"[Questions] PDF {material.id}  started: {len(nodes)} concept(s) to write questions for{details_note()}")
     _emit(
         on_event, "material_started",
         f"Generating questions for {len(nodes)} content nodes",
@@ -475,7 +476,7 @@ def generate_questions_for_material(material, node_ids, on_event=None, *, append
 
     total_nodes = len(nodes)
     for position, node in enumerate(nodes, start=1):
-        print(f"[Questions] ({position}/{total_nodes}) {name(concept_name(node))}  writing questions")
+        say(f"[Questions] ({position}/{total_nodes}) {name(concept_name(node))}  writing questions")
         _emit(
             on_event, "node_started", f"Generating questions for: {concept_name(node)}",
             node_id=node.id, title=concept_name(node),
@@ -554,7 +555,7 @@ def generate_questions_for_topic(outline_node, nodes, on_event=None, rounds=None
     goal = " + ".join(f"{minimum[order]} {order}" for order in QUESTION_DISTRIBUTION)
 
     targets = [node for node in nodes if is_short(node)]
-    print(f"[Questions] topic {outline_node.id}  started: {len(targets)} of {len(nodes)} concepts short of {goal}")
+    say(f"[Questions] topic {outline_node.id}  started: {len(targets)} of {len(nodes)} concepts short of {goal}{details_note()}")
     _emit(
         on_event, "topic_started",
         f"{len(targets)} of {len(nodes)} concepts need questions",
@@ -568,7 +569,7 @@ def generate_questions_for_topic(outline_node, nodes, on_event=None, rounds=None
         if not targets:
             break
         short_names = ", ".join(name(concept_name(node)) for node in targets)
-        print(f"[Questions] ROUND {round_number} of {rounds}: {len(targets)} concept(s) short of {goal}: {short_names}")
+        say(f"[Questions] ROUND {round_number} of {rounds}: {len(targets)} concept(s) short of {goal}: {short_names}")
         _emit(
             on_event, "round_started",
             f"Round {round_number} of {rounds}: {len(targets)} concept(s) still short",
@@ -578,7 +579,7 @@ def generate_questions_for_topic(outline_node, nodes, on_event=None, rounds=None
             have = tier_counts(node)
             wanted = [order for order in QUESTION_DISTRIBUTION if have[order] < minimum[order]]
             has = " / ".join(f"{have[order]} {order}" for order in QUESTION_DISTRIBUTION)
-            print(
+            say(
                 f"[Questions] round {round_number}/{rounds} ({position}/{len(targets)}) {name(concept_name(node))}  "
                 f"writing {' and '.join(wanted)} questions (has {has})"
             )
@@ -616,7 +617,7 @@ def generate_questions_for_topic(outline_node, nodes, on_event=None, rounds=None
         ]
 
     still_short = [concept_name(node) for node in nodes if node.id not in failed and is_short(node)]
-    print(
+    say(
         f"[Questions] topic {outline_node.id}  done: {added} questions added from {stats['total_drafted']} drafts; "
         f"dropped {stats['ungrounded']} not grounded in the lesson, {stats['duplicates']} duplicates, "
         f"{stats['excluded_create']} wrong level, {stats['trimmed']} extra"

@@ -65,6 +65,9 @@ tmp/
 # Scratch folder for building the defense deck; not part of the app.
 .deckbuild/
 
+# Each topic's detailed pipeline trace (PIPELINE_TRACE_DIR)
+backend/traces/
+
 # Defense slide decks and their traces
 docs/pipeline-run-through-2026-10-02/
 docs/pipeline-run-through-2026-10-05/

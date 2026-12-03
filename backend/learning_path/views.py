@@ -7,6 +7,7 @@ from lessons.models import OutlineNode
 from user.permissions import IsTeacherOrAdmin
 
 from .services import build_topic_path, get_published_path
+from .services import tracing
 from .services.link_saving import refresh_prerequisites
 from .services.teacher_links import LinkError, add_link, decide_link, move_link, restore_links
 
@@ -23,8 +24,10 @@ def topic_learning_path(request, node_id):
     except OutlineNode.DoesNotExist:
         return Response({"detail": "Topic not found."}, status=status.HTTP_404_NOT_FOUND)
 
-    refresh_prerequisites(topic)
-    return Response(_preview(topic))
+    with tracing.details_file(topic):
+        refresh_prerequisites(topic)
+        preview = _preview(topic)
+    return Response(preview)
 
 
 def _preview(topic):
@@ -52,7 +55,9 @@ def add_path_link(request, node_id):
     except (TypeError, ValueError) as exc:
         detail = str(exc) if isinstance(exc, LinkError) else "Choose both concepts."
         return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
-    return Response({**_preview(topic), "undo": undo}, status=status.HTTP_201_CREATED)
+    with tracing.details_file(topic, append=True):
+        preview = _preview(topic)
+    return Response({**preview, "undo": undo}, status=status.HTTP_201_CREATED)
 
 
 @api_view(["POST"])
@@ -71,7 +76,9 @@ def move_path_link(request, node_id):
     except (TypeError, ValueError) as exc:
         detail = str(exc) if isinstance(exc, LinkError) else "Choose both concepts."
         return Response({"detail": detail}, status=status.HTTP_400_BAD_REQUEST)
-    return Response({**_preview(topic), "undo": undo})
+    with tracing.details_file(topic, append=True):
+        preview = _preview(topic)
+    return Response({**preview, "undo": undo})
 
 
 @api_view(["POST"])
@@ -85,7 +92,9 @@ def decide_path_link(request, node_id, link_id):
         undo = decide_link(topic, link_id, request.data.get("status"))
     except LinkError as exc:
         return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-    return Response({**_preview(topic), "undo": undo})
+    with tracing.details_file(topic, append=True):
+        preview = _preview(topic)
+    return Response({**preview, "undo": undo})
 
 
 @api_view(["POST"])
@@ -99,7 +108,9 @@ def restore_path_links(request, node_id):
         restore_links(topic, request.data.get("undo"))
     except LinkError as exc:
         return Response({"detail": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
-    return Response(_preview(topic))
+    with tracing.details_file(topic, append=True):
+        preview = _preview(topic)
+    return Response(preview)
 
 
 @api_view(["GET"])

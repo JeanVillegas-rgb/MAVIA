@@ -330,6 +330,9 @@ LEARNING_PATH_EXTRA_STOP_WORDS = os.getenv("LEARNING_PATH_EXTRA_STOP_WORDS", "al
 # Questions each published step carries per thinking order.
 LEARNING_PATH_QUESTIONS_LOT = int(os.getenv("LEARNING_PATH_QUESTIONS_LOT", "2"))
 LEARNING_PATH_QUESTIONS_HOT = int(os.getenv("LEARNING_PATH_QUESTIONS_HOT", "1"))
+# Where question generation and the learning path write each topic's detailed
+# trace (qg-topic<id>.txt, lp-topic<id>.txt); the terminal shows one line per step.
+PIPELINE_TRACE_DIR = os.getenv("PIPELINE_TRACE_DIR", str(BASE_DIR / "traces"))
 
 ADAPTIVE_VARIANT_GENERATION_ENABLED = os.getenv(
     "ADAPTIVE_VARIANT_GENERATION_ENABLED", "True"

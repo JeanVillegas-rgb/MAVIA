@@ -12,6 +12,7 @@ from course.version_assignment import assign_group_versions
 from user.permissions import IsTeacherOrAdmin
 
 from .models import GenerationEvent, GenerationRun
+from .tracing import details_file
 
 logger = logging.getLogger(__name__)
 
@@ -58,9 +59,12 @@ def _run_pipeline(run_id, node_id, append=False):
 
     try:
         run = GenerationRun.objects.select_related("material").get(id=run_id)
-        questions = generate_questions_for_material(
-            run.material, [node_id], on_event=on_event, append=append,
-        )
+        topic_id = run.material.outline_node_id
+        trace_name = f"qg-topic{topic_id}" if topic_id else f"qg-material{run.material_id}"
+        with details_file(trace_name):
+            questions = generate_questions_for_material(
+                run.material, [node_id], on_event=on_event, append=append,
+            )
         on_event("saved", f"Saved {len(questions)} questions to database",
                  {"count": len(questions)})
         GenerationRun.objects.filter(id=run_id).update(
@@ -101,9 +105,10 @@ def _run_topic_pipeline(run_id, node_ids):
     try:
         run = GenerationRun.objects.select_related("outline_node").get(id=run_id)
         by_id = LearningObject.objects.select_related("group", "material").in_bulk(node_ids)
-        result = generate_questions_for_topic(
-            run.outline_node, [by_id[pk] for pk in node_ids if pk in by_id], on_event=on_event,
-        )
+        with details_file(f"qg-topic{run.outline_node_id}"):
+            result = generate_questions_for_topic(
+                run.outline_node, [by_id[pk] for pk in node_ids if pk in by_id], on_event=on_event,
+            )
         on_event("saved", f"Saved {result['added']} questions to database", result)
         GenerationRun.objects.filter(id=run_id).update(
             status="finished", finished_at=timezone.now())

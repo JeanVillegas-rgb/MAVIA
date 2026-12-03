@@ -1,5 +1,11 @@
 """What the learning path prints at each handoff, so a run can be followed in the terminal."""
 
+from contextlib import contextmanager
+from contextvars import ContextVar
+from pathlib import Path
+
+from django.conf import settings
+
 from config.console import name
 
 from .clues import MIN_SHARED_TERMS, named_by
@@ -21,12 +27,56 @@ DIRECTION_FROM = {
 }
 
 
+_details = ContextVar("learning_path_details", default=None)
+
+
+# "Where do this topic's detailed lines go while it runs?"  ENTRY POINT FOR VIEWS AND PUBLISH
+@contextmanager
+def details_file(node, append=False):
+    """Write the run's detailed lines to traces/lp-topic<id>.txt; the terminal gets one line per step."""
+    folder = Path(settings.PIPELINE_TRACE_DIR)
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / f"lp-topic{node.id}.txt"
+
+    with open(path, "a" if append else "w", encoding="utf-8") as file:
+        token = _details.set({"topic": node.id, "path": path, "file": file})
+
+        try:
+            yield path
+        finally:
+            _details.reset(token)
+# RESULT: the file's path while the block runs. Topic 19 -> backend/traces/lp-topic19.txt, rewritten on every page open
+
+
 # "How does one trace line look in the terminal?"
 def _say(*lines):
-    """Print each line with the learning path's tag in front."""
+    """Each line with the learning path's tag in front: into the details file when one is open, else printed."""
+    current = _details.get()
+
     for line in lines:
-        print(f"[Learning path] {line}")
-# RESULT: one printed line per argument. _say("STEP 4 of 4: ...") -> [Learning path] STEP 4 of 4: ...
+        if current is None:
+            print(f"[Learning path] {line}")
+        else:
+            current["file"].write(f"[Learning path] {line}\n")
+# RESULT: one line per argument. _say("STEP 4 of 4: ...") -> [Learning path] STEP 4 of 4: ...
+
+
+# "What does the terminal show for this step, while the details go to the file?"
+def _headline(step, text):
+    """One terminal line for a step, also kept in the details file; nothing when no details file is open."""
+    current = _details.get()
+
+    if current is None:
+        return
+
+    line = f"[Learning path] topic {current['topic']}  {step}/4 {text}"
+
+    if step == 1:
+        line += f"  (details: {current['path']})"
+
+    print(line)
+    current["file"].write(f"{line}\n")
+# RESULT: one printed line. Topic 19, step 2 -> [Learning path] topic 19  2/4 owned words: 27
 
 
 # "Which headings does this concept's own text sit under?"
@@ -137,6 +187,10 @@ def log_concepts(texts, owners):
         "  5. heading       one is printed under a heading that names the other: that heading decides the link",
         "  6. PDF order     which one the PDFs teach first; the later one should refer back to the earlier one",
     )
+
+    # PART 5: the terminal's lines for steps 1 and 2, when the details go to a file.
+    _headline(1, f"concepts: {len(texts)}, in the order the PDFs teach them")
+    _headline(2, f"owned words: {len(owners)}")
 # RESULT: nothing returned; prints steps 1-2 and the header of step 3. Topic 19: 7 concepts, "Reproduction in Flowering Plants": new, plants, 21 pairs
 
 
@@ -312,6 +366,22 @@ def log_pair(earlier, later, facts, decision):
 # RESULT: nothing returned; prints one block. Topic 19, 108 and 109 -> clue 3 "2 of 2 passages", => ACCEPTED: learn "Stamen (Male Part)" before "Pistil (Female Part)"
 
 
+# "How many links came out, and what changed in the link table?"  END OF STEP 3
+def log_links(node, counts, saved):
+    """The link counts and the rows written: the terminal's line for step 3, or the old single line without a details file."""
+    text = (
+        f"links: {counts['accepted']} accepted, {counts['pending']} pending, "
+        f"{counts['teacher_decided']} set by the teacher | saved: {saved['new']} new, "
+        f"{saved['updated']} updated, {saved['unchanged']} unchanged, {saved['removed']} removed"
+    )
+
+    if _details.get() is None:
+        print(f"[Learning path] topic {node.id}  {text}")
+    else:
+        _headline(3, text)
+# RESULT: one line. Topic 19 -> [Learning path] topic 19  3/4 links: 4 accepted, 17 pending, 0 set by the teacher | saved: 0 new, 0 updated, 21 unchanged, 0 removed
+
+
 # "What happened in this round of Kahn's sort?"
 def _round_lines(number, ready, unlocked, waiting, titles, position):
     """One round of Kahn's sort: what was ready, what was taken, what it freed."""
@@ -416,4 +486,13 @@ def log_order(ordered, depth, links, rounds):
             listed_needs = "nothing"
 
         _say(f"  {index}. {name(concept.title, 40):<44} level {depth[concept.id]}   needs: {listed_needs}")
+
+    # PART 4: the terminal's line for step 4: how many places differ from the PDFs' order.
+    moved = 0
+
+    for index, concept in enumerate(ordered):
+        if concept.order != index:
+            moved += 1
+
+    _headline(4, f"order: {len(ordered)} concepts, {len(links)} links shape it, {moved} moved from the PDFs' order")
 # RESULT: nothing returned; prints step 4. Topic 19: 7 rounds, then 111 "How Flowering Plants Reproduce" level 2, needs "Stamen (Male Part)", "Pistil (Female Part)"

@@ -4,7 +4,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from ..models import ConceptPrerequisite
-from . import criteria
+from . import criteria, tracing
 from .concept_units import concepts_for_topic
 from .link_decision import ACCEPTED, PENDING
 
@@ -119,11 +119,8 @@ def refresh_prerequisites(node, concepts=None):
         if pair not in decided_pairs:
             counts[decision["verdict"]] += 1
 
-    print(
-        f"[Learning path] topic {node.id}  links: {counts['accepted']} accepted, {counts['pending']} pending, "
-        f"{counts['teacher_decided']} set by the teacher | saved: {new_rows} new, "
-        f"{updated_rows} updated, {unchanged_rows} unchanged, {len(stale)} removed"
-    )
+    saved = {"new": new_rows, "updated": updated_rows, "unchanged": unchanged_rows, "removed": len(stale)}
+    tracing.log_links(node, counts, saved)
 
     return counts
 # RESULT: {"accepted", "pending", "teacher_decided"} counts; the link table matches the decisions, teacher decisions untouched. Topic 19 -> {"accepted": 4, "pending": 17, "teacher_decided": 0}

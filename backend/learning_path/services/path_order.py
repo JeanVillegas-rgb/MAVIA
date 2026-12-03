@@ -16,10 +16,11 @@ class LoopError(ValueError):
 # "Publish this topic's learning path: links first, then the steps?"  ENTRY POINT WHEN A TOPIC IS PUBLISHED
 def publish_learning_path(node):
     """Derive the links, then save the path. The publish pipeline's single entry."""
-    # PART 1: load the concepts once; bring the links up to date (stage 6); save the order (stage 7).
-    concepts = concepts_for_topic(node)
-    link_counts = refresh_prerequisites(node, concepts)
-    saved = save_learning_path(node, concepts)
+    # PART 1: load the concepts once; bring the links up to date (stage 6); save the order (stage 7). Details go to the topic's trace file.
+    with tracing.details_file(node):
+        concepts = concepts_for_topic(node)
+        link_counts = refresh_prerequisites(node, concepts)
+        saved = save_learning_path(node, concepts)
 
     print(
         f"[Publish] topic {node.id}  learning path saved: {saved['steps']} steps, {saved['links']} prerequisite links "
