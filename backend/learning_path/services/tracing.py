@@ -2,7 +2,7 @@
 
 from config.console import name
 
-from .clues import MIN_SHARED_TERMS
+from .clues import MIN_SHARED_TERMS, named_by
 from .concept_text import stem_text
 from .link_decision import ACCEPTED, DISAGREE, NONE_SHARED, PENDING
 from .term_owners import SIGNIFICANCE_LEVEL
@@ -21,50 +21,109 @@ DIRECTION_FROM = {
 }
 
 
+# "How does one trace line look in the terminal?"
 def _say(*lines):
+    """Print each line with the learning path's tag in front."""
     for line in lines:
         print(f"[Learning path] {line}")
+# RESULT: one printed line per argument. _say("STEP 4 of 4: ...") -> [Learning path] STEP 4 of 4: ...
 
 
+# "Which headings does this concept's own text sit under?"
 def _own_headings(text):
-    return {
-        (getattr(member, "section_title", "") or "").strip().casefold()
-        for member in getattr(text.concept, "members", None) or ()
-    } - {""}
+    """Its members' headings in lowercase, empty ones left out."""
+    own_headings = set()
+
+    for member in text.concept.members:
+        heading = member.section_title
+
+        if heading:
+            own_headings.add(heading.casefold())
+
+    return own_headings
+# RESULT: a set of lowercase headings. Topic 19, 108 -> {"1. stamen (male part)"}; LO 292's empty heading is left out
 
 
+# "What is this topic made of, and which words belong to which concept?"  STEPS 1, 2 AND THE HEADER OF 3
 def log_concepts(texts, owners):
     """Steps 1 and 2: the topic's concepts, then the words each one owns."""
+    # PART 1: the title of the whole run and of step 1.
     _say(
         "",
         "THE LEARNING PATH decides which concepts must be learned before which, then puts them in that order.",
         "",
         f"STEP 1 of 4: the concepts ({len(texts)}), in the order the PDFs teach them",
     )
+
+    # PART 2: step 1, one block per concept: what stages 1 and 2 know about it.
     for position, text in enumerate(texts, start=1):
-        own = _own_headings(text)
+        listed_name = ", ".join(text.name)
+
+        if not listed_name:
+            listed_name = "-"
+
+        part_titles = []
+
+        for title, part_stems in text.part_names:
+            part_titles.append(title)
+
+        listed_parts = ", ".join(part_titles)
+
+        if not listed_parts:
+            listed_parts = "-"
+
+        listed_headings = ", ".join(sorted(_own_headings(text)))
+
+        if not listed_headings:
+            listed_headings = "-"
+
+        pdfs = []
+
+        for pdf in sorted(text.materials):
+            pdfs.append(str(pdf))
+
         _say(
             f"  {position}. {name(text.concept.title)}",
-            f"       name, as word stems:       {', '.join(text.name) or '-'}",
-            f"       also named by its parts:   {', '.join(title for title, _ in text.part_names) or '-'}",
-            f"       its own heading:           {', '.join(sorted(own)) or '-'}",
+            f"       name, as word stems:       {listed_name}",
+            f"       also named by its parts:   {listed_parts}",
+            f"       its own heading:           {listed_headings}",
             f"       sentences:                 {len(text.sentences)}",
-            f"       taught in PDFs:            {', '.join(str(pdf) for pdf in sorted(text.materials)) or '-'}",
+            f"       taught in PDFs:            {', '.join(pdfs)}",
         )
 
+    # PART 3: step 2, the owned words of each concept, spelled as in the text.
+    # Will become owned {concept id: [stems it owns]}
     owned = {}
+
     for stem, owner in owners.items():
-        owned.setdefault(owner, []).append(stem)
+        if owner not in owned:
+            owned[owner] = []
+
+        owned[owner].append(stem)
+
     _say(
         "",
         "STEP 2 of 4: owned words. A word belongs to a concept when two or more concepts use it, but this one uses it",
         f"  significantly more than the rest of the topic (G-test, p < {SIGNIFICANCE_LEVEL}). Owned words show which",
         "  concept a passage is talking about, even when it never says the concept's name.",
     )
-    for text in texts:
-        words = sorted(text.original_spelling.get(stem, stem) for stem in owned.get(text.id, []))
-        _say(f"  {name(text.concept.title)}: {', '.join(words) or '-'}")
 
+    for text in texts:
+        words = []
+
+        if text.id in owned:
+            for stem in owned[text.id]:
+                words.append(text.original_spelling[stem])
+
+        words.sort()
+        listed_words = ", ".join(words)
+
+        if not listed_words:
+            listed_words = "-"
+
+        _say(f"  {name(text.concept.title)}: {listed_words}")
+
+    # PART 4: the header of step 3: how many pairs, and the order the clues are read in.
     pairs = len(texts) * (len(texts) - 1) // 2
     _say(
         "",
@@ -76,143 +135,283 @@ def log_concepts(texts, owners):
         "  5. heading       one is printed under a heading that names the other: that heading decides the link",
         "  6. PDF order     which one the PDFs teach first; the later one should refer back to the earlier one",
     )
+# RESULT: nothing returned; prints steps 1-2 and the header of step 3. Topic 19: 7 concepts, "Reproduction in Flowering Plants": new, plants, 21 pairs
 
 
-def _of(share, total):
-    return f"{round(share * total)} of {total}"
-
-
-def _names_section(holder, target):
-    """A heading the holder sits under that names the target."""
-    for section in sorted(holder.sections):
-        if target.name and set(target.name) <= set(stem_text(section)):
-            return f'"{section}"'
-    return "a heading"
-
-
+# "Which heading do these two share that names neither?"
 def _shared_section(first, second):
     """A heading both sit under that names neither."""
-    for section in sorted(first.sections & second.sections):
+    shared = sorted(_own_headings(first) & _own_headings(second))
+
+    for section in shared:
         stems = set(stem_text(section))
-        if not (first.name and set(first.name) <= stems) and not (second.name and set(second.name) <= stems):
+
+        if not named_by(first, stems) and not named_by(second, stems):
             return f'"{section}"'
+
     return "one heading"
+# RESULT: the heading in quotes. Topic 2, 97 Solids and 99 Liquids -> "\"matter\""; "one heading" only if their heading texts differ but stem alike ("Matter", "Matter:")
 
 
+# "What share of a text is this, as a count?"
+def _of(share, total):
+    """A share turned back into "n of total"."""
+    return f"{round(share * total)} of {total}"
+# RESULT: text. _of(1.0, 2) -> "2 of 2"; _of(0.3, 10) -> "3 of 10"
+
+
+# "Which of the checked text's headings names the target?"
+def _names_section(checked_text, target):
+    """A heading the checked text sits under that names the target."""
+    for section in sorted(_own_headings(checked_text)):
+        if named_by(target, set(stem_text(section))):
+            return f'"{section}"'
+# RESULT: the heading in quotes. Topic 10: "Decantation" under "why mixtures can be separated", which names "Why Mixtures Can Be Separated"
+
+
+# "Does one sit under a heading that names the other?"
 def _heading_line(earlier, later, facts):
-    first, second = name(earlier.concept.title), name(later.concept.title)
+    """Clue 5 in words, with the heading quoted."""
+    earlier_name = name(earlier.concept.title)
+    later_name = name(later.concept.title)
+
     if facts.heading > 0:
-        return f"{second} sits under {_names_section(later, earlier)}, which names {first} (+1)"
+        return f"{later_name} sits under {_names_section(later, earlier)}, which names {earlier_name} (+1)"
+
     if facts.heading < 0:
-        return f"{first} sits under {_names_section(earlier, later)}, which names {second} (-1)"
+        return f"{earlier_name} sits under {_names_section(earlier, later)}, which names {later_name} (-1)"
+
     return "neither sits under a heading that names the other (+0)"
+# RESULT: one line. Topic 19, 108 and 109 -> "neither sits under a heading that names the other (+0)"
 
 
+# "What do the PDFs say about which comes first?"
 def _order_line(earlier, later, facts):
-    first = name(earlier.concept.title)
+    """Clue 6 in words: how many PDFs teach both, and what they agree on."""
+    earlier_name = name(earlier.concept.title)
     both = len(earlier.materials & later.materials)
+
     if facts.pdf_order == NONE_SHARED:
-        return f"no PDF teaches both; {first} comes first only in the topic's document order"
+        return f"no PDF teaches both; {earlier_name} comes first only in the topic's document order"
+
     if facts.pdf_order == DISAGREE:
         return f"the {both} PDFs that teach both disagree on which comes first"
+
     if both == 1:
-        return f"the one PDF that teaches both puts {first} first"
+        return f"the one PDF that teaches both puts {earlier_name} first"
+
     if both == 2:
-        return f"both PDFs teach the two, and both put {first} first"
-    return f"all {both} PDFs that teach the two put {first} first"
+        return f"both PDFs teach the two, and both put {earlier_name} first"
+
+    return f"all {both} PDFs that teach the two put {earlier_name} first"
+# RESULT: one line. Topic 19, 108 and 109 -> "both PDFs teach the two, and both put \"Stamen (Male Part)\" first"
 
 
+# "What was decided for this pair, and why?"
 def _verdict_lines(earlier, later, facts, decision):
-    first, second = name(earlier.concept.title), name(later.concept.title)
-    if decision.verdict not in (ACCEPTED, PENDING):
+    """The verdict, its direction and what held it back."""
+    earlier_name = name(earlier.concept.title)
+    later_name = name(later.concept.title)
+
+    # PART 1: no link.
+    if decision.verdict != ACCEPTED and decision.verdict != PENDING:
         return [
             "    => NO LINK",
             "       why: neither text refers to the other (no names, no owned words, not even single words),",
             "            no heading links them, and no two PDFs agree on an order",
         ]
-    before, after = (first, second) if decision.direction > 0 else (second, first)
+
+    # PART 2: which one is learned first.
+    if decision.direction > 0:
+        before = earlier_name
+        after = later_name
+    else:
+        before = later_name
+        after = earlier_name
+
+    # PART 3: accepted: the heading decided, or the later one refers back and nothing contradicts it.
     if decision.verdict == ACCEPTED:
         if decision.direction_from == "heading":
             why = "decided by the heading"
         else:
-            why = f"{second} refers back to {first} and nothing contradicts it, so {DIRECTION_FROM[decision.direction_from]} stands"
+            why = f"{later_name} refers back to {earlier_name} and nothing contradicts it, so {DIRECTION_FROM[decision.direction_from]} stands"
+
         return [f"    => ACCEPTED: learn {before} before {after}", f"       why: {why}"]
+
+    # PART 4: pending: only the PDFs agree, or where the direction came from and what held it back.
     lines = [f"    => PENDING (the teacher decides): learn {before} before {after}"]
+
     if decision.direction_from == "pdf_agreement":
-        return lines + ["       why: the texts do not refer to each other, but two or more PDFs agree on this order [pdf_agreement]"]
-    return lines + [
-        f"       direction from: {DIRECTION_FROM[decision.direction_from]}",
-        *(f"       held back: {HELD_BACK[code]} [{code}]" for code in decision.contradictions),
-    ]
+        lines.append("       why: the texts do not refer to each other, but two or more PDFs agree on this order [pdf_agreement]")
+        return lines
+
+    lines.append(f"       direction from: {DIRECTION_FROM[decision.direction_from]}")
+
+    for code in decision.contradictions:
+        lines.append(f"       held back: {HELD_BACK[code]} [{code}]")
+
+    return lines
+# RESULT: a list of lines. Topic 19, 108 and 109 -> ["    => ACCEPTED: learn \"Stamen (Male Part)\" before \"Pistil (Female Part)\"", "       why: ... stands"]
 
 
+# "What did each clue say about this pair, and what was decided?"  ONE PAIR OF STEP 3
 def log_pair(earlier, later, facts, decision):
     """One pair: each clue on its own line, in the order they are read, then the verdict and why."""
-    first, second = name(earlier.concept.title), name(later.concept.title)
-    placed = "the document order" if facts.pdf_order in (NONE_SHARED, DISAGREE) else "the PDFs"
-    lines = ["", f"  {first} and {second}   ({first} comes first in {placed})"]
+    earlier_name = name(earlier.concept.title)
+    later_name = name(later.concept.title)
+
+    # PART 1: the pair's title line, saying what put the earlier one first.
+    if facts.pdf_order == NONE_SHARED or facts.pdf_order == DISAGREE:
+        placed = "the document order"
+    else:
+        placed = "the PDFs"
+
+    lines = ["", f"  {earlier_name} and {later_name}   ({earlier_name} comes first in {placed})"]
+
+    # PART 2: taught side by side: clue 1 decides, the other clues are not read.
     if facts.parallel:
-        _say(
-            *lines,
-            f"    1. same section  YES: both sit under {_shared_section(earlier, later)}, which names neither",
-            "    => NO LINK",
-            "       why: they are taught side by side, so neither is learned first; the other clues are not read",
-        )
+        lines.append(f"    1. same section  YES: both sit under {_shared_section(earlier, later)}, which names neither")
+        lines.append("    => NO LINK")
+        lines.append("       why: they are taught side by side, so neither is learned first; the other clues are not read")
+        _say(*lines)
         return
-    later_passages = len([passage for passage in later.passages if passage])
-    earlier_passages = len([passage for passage in earlier.passages if passage])
-    _say(
-        *lines,
-        "    1. same section  no",
-        f"    2. names         {second} names {first} in {_of(facts.later_names_earlier, len(later.sentences))} sentences;"
-        f"  {first} names {second} in {_of(facts.earlier_names_later, len(earlier.sentences))}",
-        f"    3. owned words   {second} uses {MIN_SHARED_TERMS}+ of {first}'s in {_of(facts.later_uses_earlier_terms, later_passages)} passages;"
-        f"  {first} uses {MIN_SHARED_TERMS}+ of {second}'s in {_of(facts.earlier_uses_later_terms, earlier_passages)}",
-        f"    4. single words  {second} uses 1+ of {first}'s in {_of(facts.later_uses_earlier_word, later_passages)} passages;"
-        f"  {first} uses 1+ of {second}'s in {_of(facts.earlier_uses_later_word, earlier_passages)}",
-        f"    5. heading       {_heading_line(earlier, later, facts)}",
-        f"    6. PDF order     {_order_line(earlier, later, facts)}",
-        *_verdict_lines(earlier, later, facts, decision),
+
+    # PART 3: the passages that have any stems, the "of" count for clues 3 and 4.
+    later_passages = 0
+
+    for passage in later.passages:
+        if passage:
+            later_passages += 1
+
+    earlier_passages = 0
+
+    for passage in earlier.passages:
+        if passage:
+            earlier_passages += 1
+
+    # PART 4: clues 1 to 6, one line each, then the verdict.
+    lines.append("    1. same section  no")
+    lines.append(
+        f"    2. names         {later_name} names {earlier_name} in {_of(facts.later_names_earlier, len(later.sentences))} sentences;"
+        f"  {earlier_name} names {later_name} in {_of(facts.earlier_names_later, len(earlier.sentences))}"
     )
+    lines.append(
+        f"    3. owned words   {later_name} uses {MIN_SHARED_TERMS}+ of {earlier_name}'s in {_of(facts.later_uses_earlier_terms, later_passages)} passages;"
+        f"  {earlier_name} uses {MIN_SHARED_TERMS}+ of {later_name}'s in {_of(facts.earlier_uses_later_terms, earlier_passages)}"
+    )
+    lines.append(
+        f"    4. single words  {later_name} uses 1+ of {earlier_name}'s in {_of(facts.later_uses_earlier_word, later_passages)} passages;"
+        f"  {earlier_name} uses 1+ of {later_name}'s in {_of(facts.earlier_uses_later_word, earlier_passages)}"
+    )
+    lines.append(f"    5. heading       {_heading_line(earlier, later, facts)}")
+    lines.append(f"    6. PDF order     {_order_line(earlier, later, facts)}")
+    lines.extend(_verdict_lines(earlier, later, facts, decision))
+    _say(*lines)
+# RESULT: nothing returned; prints one block. Topic 19, 108 and 109 -> clue 3 "2 of 2 passages", => ACCEPTED: learn "Stamen (Male Part)" before "Pistil (Female Part)"
 
 
+# "What happened in this round of Kahn's sort?"
 def _round_lines(number, ready, unlocked, waiting, titles, position):
     """One round of Kahn's sort: what was ready, what was taken, what it freed."""
-    taken, others = ready[0], ready[1:]
-    lines = [f"  round {number}: take {name(titles[taken], 40)}"]
+    # PART 1: the concept taken, and the others that were ready too.
+    taken = ready[0]
+    others = ready[1:]
+    first_line = f"  round {number}: take {name(titles[taken], 40)}"
+
     if others:
-        lines[0] += f"   (also ready: {', '.join(name(titles[other], 34) for other in others)})"
+        other_names = []
+
+        for other in others:
+            other_names.append(name(titles[other], 34))
+
+        first_line += f"   (also ready: {', '.join(other_names)})"
+
+    lines = [first_line]
+
+    # PART 2: what taking it unlocked, then what still waits, both in path order. Items are (place, id).
     after = []
+
     if unlocked:
-        after.append("unlocks " + ", ".join(name(titles[following], 34) for following in sorted(unlocked, key=position.get)))
-    after += [
-        f"{name(titles[following], 34)} still needs {left} more"
-        for following, left in sorted(waiting, key=lambda item: position[item[0]])
-    ]
+        unlocked_places = []
+
+        for following in unlocked:
+            unlocked_places.append((position[following], following))
+
+        unlocked_places.sort()
+        unlocked_names = []
+
+        for place, following in unlocked_places:
+            unlocked_names.append(name(titles[following], 34))
+
+        after.append("unlocks " + ", ".join(unlocked_names))
+
+    waiting_places = []
+
+    for following, left in waiting:
+        waiting_places.append((position[following], following, left))
+
+    waiting_places.sort()
+
+    for place, following, left in waiting_places:
+        after.append(f"{name(titles[following], 34)} still needs {left} more")
+
     if after:
         lines.append("           " + "; ".join(after))
+
     return lines
+# RESULT: one or two lines. Topic 19 round 3 -> take "Stamen (Male Part)" ... / unlocks "Pistil (Female Part)"; "How Flowering Plants Reproduce" still needs 1 more
 
 
-def log_order(ordered, depth, links=(), rounds=()):
+# "How did Kahn's sort reach this order, and what does each concept need first?"  STEP 4
+def log_order(ordered, depth, links, rounds):
     """Step 4: Kahn's sort round by round, then the order with what each concept needs first and its level."""
-    titles = {concept.id: concept.title for concept in ordered}
+    # PART 1: each concept's title and place in the path, and the concepts each one needs.
+    # Will become titles {id: title}, position {id: place in the path}, needs {id: [prerequisite ids]}
+    titles = {}
+    position = {}
+
+    for index, concept in enumerate(ordered):
+        titles[concept.id] = concept.title
+        position[concept.id] = index
+
     needs = {}
+
     for before, after in links:
-        needs.setdefault(after, []).append(before)
-    position = {concept.id: index for index, concept in enumerate(ordered)}
+        if after not in needs:
+            needs[after] = []
+
+        needs[after].append(before)
+
+    # PART 2: the header and the rounds.
     _say(
         "",
         f"STEP 4 of 4: the order, from the {len(links)} links that shape it (accepted, or approved by a teacher)",
         "  when several are ready, the one the PDFs teach first goes first. Level = how many prerequisites deep it is.",
     )
+
     for number, (ready, unlocked, waiting) in enumerate(rounds, start=1):
         _say(*_round_lines(number, ready, unlocked, waiting, titles, position))
-    if rounds:
-        _say("", "  the order:")
+
+    # PART 3: the order, with each concept's level and what it needs first, in path order.
+    _say("", "  the order:")
+
     for index, concept in enumerate(ordered, start=1):
-        first = sorted(needs.get(concept.id, []), key=position.get)
-        _say(
-            f"  {index}. {name(concept.title, 40):<44} level {depth[concept.id]}   needs: "
-            + (", ".join(name(titles[before], 34) for before in first) or "nothing")
-        )
+        needed_places = []
+
+        if concept.id in needs:
+            for before in needs[concept.id]:
+                needed_places.append((position[before], before))
+
+        needed_places.sort()
+        needed_names = []
+
+        for place, before in needed_places:
+            needed_names.append(name(titles[before], 34))
+
+        listed_needs = ", ".join(needed_names)
+
+        if not listed_needs:
+            listed_needs = "nothing"
+
+        _say(f"  {index}. {name(concept.title, 40):<44} level {depth[concept.id]}   needs: {listed_needs}")
+# RESULT: nothing returned; prints step 4. Topic 19: 7 rounds, then 111 "How Flowering Plants Reproduce" level 2, needs "Stamen (Male Part)", "Pistil (Female Part)"

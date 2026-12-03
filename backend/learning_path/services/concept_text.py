@@ -83,7 +83,6 @@ class ConceptText:
     part_names: tuple
     materials: frozenset
     headings: frozenset
-    sections: frozenset
 
     @property
     def id(self):
@@ -148,20 +147,15 @@ def prepare(concepts):
 
             passages.append(passage)
 
-        # PART 2: the headings, as a set of stems and as lowercase text.
-        # Will become headings {frozenset of stems} and sections {lowercase heading}
+        # PART 2: the headings, as sets of stems.
+        # Will become headings {frozenset of stems}
         headings = set()
-        sections = set()
 
         for member in concept.members:
-            heading = member.section_title
-            heading_terms = stem_text(heading)
+            heading_terms = stem_text(member.section_title)
 
             if heading_terms:
                 headings.add(frozenset(heading_terms))
-
-            if heading:
-                sections.add(heading.casefold())
 
         # PART 3: the name, from the concept's title, plus any extra names from its members' titles.
         name = name_stems(concept.title)
@@ -178,7 +172,6 @@ def prepare(concepts):
             part_names=extra_names,
             materials=frozenset(concept.source_material_ids),
             headings=frozenset(headings),
-            sections=frozenset(sections),
         )
 
         texts.append(text)
