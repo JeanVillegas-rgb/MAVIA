@@ -27,7 +27,7 @@ edge-tts>=7.3.1
 requests>=2.31
 -r requirements-semantic.txt
 # nltk ships code but not corpora. word_tokenize (bloom_classifier) and
-# the lemmatizer/stemmer (learning_path/services/concept_text.py) need
-# these downloaded once per machine:
-#   python -m nltk.downloader punkt_tab wordnet omw-1.4
+# the lemmatizer/stemmer and stop words (learning_path/services/concept_text.py)
+# need these downloaded once per machine:
+#   python -m nltk.downloader punkt_tab wordnet omw-1.4 stopwords
 nltk>=3.8

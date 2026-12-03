@@ -324,6 +324,9 @@ LEARNING_PATH_MIN_SENTENCE_WORDS = int(os.getenv("LEARNING_PATH_MIN_SENTENCE_WOR
 LEARNING_PATH_MIN_TERM_LETTERS = int(os.getenv("LEARNING_PATH_MIN_TERM_LETTERS", "3"))
 LEARNING_PATH_MAX_NAME_TERMS = int(os.getenv("LEARNING_PATH_MAX_NAME_TERMS", "6"))
 LEARNING_PATH_MIN_SHARED_TERMS = int(os.getenv("LEARNING_PATH_MIN_SHARED_TERMS", "2"))
+# Words left out of every concept's text: NLTK's English stop words plus these,
+# which NLTK lacks and which would otherwise become owned terms ("also", "others").
+LEARNING_PATH_EXTRA_STOP_WORDS = os.getenv("LEARNING_PATH_EXTRA_STOP_WORDS", "also cannot could others would").split()
 # Questions each published step carries per thinking order.
 LEARNING_PATH_QUESTIONS_LOT = int(os.getenv("LEARNING_PATH_QUESTIONS_LOT", "2"))
 LEARNING_PATH_QUESTIONS_HOT = int(os.getenv("LEARNING_PATH_QUESTIONS_HOT", "1"))

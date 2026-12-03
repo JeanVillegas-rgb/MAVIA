@@ -4,23 +4,17 @@ import re
 from dataclasses import dataclass
 
 from django.conf import settings
+from nltk.corpus import stopwords
 from nltk.stem import PorterStemmer
 from .concept_units import pdf_positions
 
 MIN_SENTENCE_WORDS = settings.LEARNING_PATH_MIN_SENTENCE_WORDS
 MIN_TERM_LETTERS = settings.LEARNING_PATH_MIN_TERM_LETTERS
 MAX_NAME_TERMS = settings.LEARNING_PATH_MAX_NAME_TERMS
+EXTRA_STOP_WORDS = settings.LEARNING_PATH_EXTRA_STOP_WORDS
 
-STOP_WORDS = frozenset("""
-a about above after again against all also am an and any are as at be because been
-before being below between both but by can cannot could did do does doing down
-during each few for from further had has have having he her here hers herself him
-himself his how i if in into is it its itself just me more most my myself no nor not
-now of off on once only or other others our ours ourselves out over own same she
-should so some such than that the their theirs them themselves then there these they
-this those through to too under until up very was we were what when where which while
-who whom why will with would you your yours yourself yourselves
-""".split())
+NLTK_STOP_WORDS = frozenset(stopwords.words("english"))
+STOP_WORDS = NLTK_STOP_WORDS | frozenset(EXTRA_STOP_WORDS)
 
 _SENTENCE_BREAK = re.compile(r"(?<=[.!?])\s+|\n+")
 _WORD = re.compile(r"[a-z]+")

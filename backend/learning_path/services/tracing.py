@@ -3,7 +3,7 @@
 from config.console import name
 
 from .clues import MIN_SHARED_TERMS, named_by
-from .concept_text import stem_text
+from .concept_text import EXTRA_STOP_WORDS, NLTK_STOP_WORDS, stem_text
 from .link_decision import ACCEPTED, DISAGREE, NONE_SHARED, PENDING
 from .term_owners import SIGNIFICANCE_LEVEL
 
@@ -47,12 +47,14 @@ def _own_headings(text):
 # "What is this topic made of, and which words belong to which concept?"  STEPS 1, 2 AND THE HEADER OF 3
 def log_concepts(texts, owners):
     """Steps 1 and 2: the topic's concepts, then the words each one owns."""
-    # PART 1: the title of the whole run and of step 1.
+    # PART 1: the title of the whole run and of step 1, and the words left out of every text.
     _say(
         "",
         "THE LEARNING PATH decides which concepts must be learned before which, then puts them in that order.",
         "",
         f"STEP 1 of 4: the concepts ({len(texts)}), in the order the PDFs teach them",
+        f"  stop words, left out of every text: NLTK's English list ({len(NLTK_STOP_WORDS)}) + {len(EXTRA_STOP_WORDS)}"
+        f" added in settings: {', '.join(EXTRA_STOP_WORDS)}",
     )
 
     # PART 2: step 1, one block per concept: what stages 1 and 2 know about it.
