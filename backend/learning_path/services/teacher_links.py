@@ -35,17 +35,12 @@ def _refuse_loop(node, prerequisite_id, dependent_id):
     if chain is None:
         return
 
-    # PART 2: each concept in the loop by its first learning object's title, or its label if it has none.
+    # PART 2: each concept in the loop by its label, the name the review screen shows.
     names = {}
     groups = LearningObjectGroup.objects.filter(pk__in=chain)
 
     for group in groups:
-        first_title = group.learning_objects.order_by("material_id", "order").values_list("title", flat=True).first()
-
-        if first_title:
-            names[group.id] = first_title
-        else:
-            names[group.id] = group.label
+        names[group.id] = group.label.strip()
 
     # PART 3: the loop as the teacher reads it: the new link's prerequisite, then the way back to it.
     route = [names[prerequisite_id]]
