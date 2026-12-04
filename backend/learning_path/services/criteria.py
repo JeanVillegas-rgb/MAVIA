@@ -81,7 +81,7 @@ def decide_pairs(concepts):
 
             facts, earlier, later = _facts(first, second, owners, positions)
             decision = reference_verdict(facts)
-            tracing.log_pair(earlier, later, facts, decision)
+            tracing.log_pair(earlier, later, facts, decision, owners)
 
             if decision.verdict != ACCEPTED and decision.verdict != PENDING:
                 continue

@@ -216,6 +216,46 @@ def _of(share, total):
 # RESULT: text. _of(1.0, 2) -> "2 of 2"; _of(0.3, 10) -> "3 of 10"
 
 
+# "Which passages of the checked text use the target's owned words, and which words?"
+def _words_used(checked_text, target, owners, min_terms):
+    """Each passage using min_terms+ of the target's owned words, with those words as written."""
+    found = []
+    number = 0
+
+    for passage in checked_text.passages:
+        if not passage:
+            continue
+
+        number += 1
+        words = set()
+
+        for term in passage:
+            if owners.get(term) == target.id:
+                words.add(checked_text.original_spelling[term])
+
+        if len(words) >= min_terms:
+            found.append(f"passage {number} ({', '.join(sorted(words))})")
+
+    return found
+# RESULT: a list of text. Topic 138, "Analog Computer" checked for "Mainframe computer"'s words, min 1 -> ["passage 4 (series)"]; min 2 -> []
+
+
+# "How many passages use the target's owned words, and which words?"  ONE LINE OF CLUES 3 AND 4
+def _use_line(checked_text, target, share, passage_count, owners, min_terms):
+    """One direction of clue 3 or 4: the count, then the passages and their words."""
+    line = (
+        f"                     {name(checked_text.concept.title)} uses {min_terms}+ of {name(target.concept.title)}'s owned words"
+        f" in {_of(share, passage_count)} passages"
+    )
+    found = _words_used(checked_text, target, owners, min_terms)
+
+    if found:
+        line += ": " + "; ".join(found)
+
+    return line
+# RESULT: text. Topic 138 -> "\"Analog Computer\" uses 1+ of \"Mainframe computer\"'s owned words in 1 of 4 passages: passage 4 (series)"
+
+
 # "Which of the checked text's headings names the target?"
 def _names_section(checked_text, target):
     """A heading the checked text sits under that names the target."""
@@ -311,7 +351,7 @@ def _verdict_lines(earlier, later, facts, decision):
 
 
 # "What did each clue say about this pair, and what was decided?"  ONE PAIR OF STEP 3
-def log_pair(earlier, later, facts, decision):
+def log_pair(earlier, later, facts, decision, owners):
     """One pair: each clue on its own line, in the order they are read, then the verdict and why."""
     earlier_name = name(earlier.concept.title)
     later_name = name(later.concept.title)
@@ -352,13 +392,13 @@ def log_pair(earlier, later, facts, decision):
         f"  {earlier_name} names {later_name} in {_of(facts.earlier_names_later, len(earlier.sentences))}"
     )
     lines.append(
-        f"    3. owned words   {later_name} uses {MIN_SHARED_TERMS}+ of {earlier_name}'s in {_of(facts.later_uses_earlier_terms, later_passages)} passages;"
-        f"  {earlier_name} uses {MIN_SHARED_TERMS}+ of {later_name}'s in {_of(facts.earlier_uses_later_terms, earlier_passages)}"
+        f"    3. owned words   {MIN_SHARED_TERMS}+ different owned words of the other concept in one passage (a passage = one learning object)"
     )
-    lines.append(
-        f"    4. single words  {later_name} uses 1+ of {earlier_name}'s in {_of(facts.later_uses_earlier_word, later_passages)} passages;"
-        f"  {earlier_name} uses 1+ of {later_name}'s in {_of(facts.earlier_uses_later_word, earlier_passages)}"
-    )
+    lines.append(_use_line(later, earlier, facts.later_uses_earlier_terms, later_passages, owners, MIN_SHARED_TERMS))
+    lines.append(_use_line(earlier, later, facts.earlier_uses_later_terms, earlier_passages, owners, MIN_SHARED_TERMS))
+    lines.append("    4. single words  1+ owned word of the other concept in one passage")
+    lines.append(_use_line(later, earlier, facts.later_uses_earlier_word, later_passages, owners, 1))
+    lines.append(_use_line(earlier, later, facts.earlier_uses_later_word, earlier_passages, owners, 1))
     lines.append(f"    5. heading       {_heading_line(earlier, later, facts)}")
     lines.append(f"    6. PDF order     {_order_line(earlier, later, facts)}")
     lines.extend(_verdict_lines(earlier, later, facts, decision))
