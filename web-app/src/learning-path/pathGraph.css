@@ -273,3 +273,7 @@
 /* Published dialog: one labelled player per learning object of a concept. */
 .pub-parts { display: grid; gap: 0.5rem; }
 .pub-part-label { display: block; margin-bottom: 0.2rem; font-weight: 600; color: var(--muted, #5c6b7c); }
+
+.path-order { margin-top: 1.25rem; }
+.path-order h4 { margin: 0 0 0.5rem; }
+.path-order-canvas { min-height: 0; }

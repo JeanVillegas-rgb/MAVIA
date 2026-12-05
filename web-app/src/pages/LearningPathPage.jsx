@@ -6,7 +6,10 @@ import ConceptDetails from "../learning-path/ConceptDetails";
 import ConfirmDialog from "../learning-path/ConfirmDialog";
 import { classifyDrop, conceptsToReview } from "../learning-path/graphModel";
 import PathGraph from "../learning-path/PathGraph";
+import PathOrder from "../learning-path/PathOrder";
 import UndoBar from "../learning-path/UndoBar";
+
+const SHOW_ORDER_GRAPH = false;
 
 // Exported so the topic review flow shows the same path display inline as its
 // own step, rather than keeping a second copy in sync with this one.
@@ -216,6 +219,14 @@ export function MaterialPath({ path, topicId = null, editable = false, onPathDat
           onClose={clearSelection}
         />
       </div>
+
+      {/* <ol>
+        {[...steps].sort((a, b) => a.position - b.position).map((step) => (
+          <li key={step.concept_id}>{step.title}</li>
+        ))}
+      </ol> */}
+
+      {SHOW_ORDER_GRAPH && <PathOrder steps={steps} />}
 
       {confirm && (
         <ConfirmDialog
