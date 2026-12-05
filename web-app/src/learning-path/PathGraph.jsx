@@ -34,10 +34,10 @@ function ConceptNode({ data }) {
       <span className="pg-node-title">{title}</span>
       {step.kind === "image" && <span className="pg-node-badge">Figure</span>}
       <Handle type="source" position={Position.Bottom} isConnectable={false} />
-      {/* Where a link that skips a tier leaves and arrives: the right side,
-          next to the lanes. */}
-      <Handle id="lane-out" type="source" position={Position.Right} isConnectable={false} className="pg-lane-handle" />
-      <Handle id="lane-in" type="target" position={Position.Right} isConnectable={false} className="pg-lane-handle" />
+      {/* Where a link that skips a tier leaves and arrives: right of centre on
+          the bottom and top, apart from the links between neighbouring tiers. */}
+      <Handle id="lane-out" type="source" position={Position.Bottom} isConnectable={false} className="pg-lane-handle" style={{ left: "80%" }} />
+      <Handle id="lane-in" type="target" position={Position.Top} isConnectable={false} className="pg-lane-handle" style={{ left: "80%" }} />
     </div>
   );
 }
@@ -60,10 +60,11 @@ function TierNode({ data }) {
 
 const NODE_TYPES = { concept: ConceptNode, label: LabelNode, tier: TierNode, spacer: () => <div className="pg-spacer" /> };
 
-// A link that skips a tier: out to its lane, down the lane, and back in, so
-// it never crosses the tiers in between.
+// A link that skips a tier: down into the gap below its tier, across to its
+// lane, down the lane, across the gap above the concept it leads to, and down
+// into it, so it never runs behind a card.
 function LaneEdge({ id, sourceX, sourceY, targetX, targetY, data, markerEnd, style }) {
-  const path = `M ${sourceX} ${sourceY} H ${data.laneX} V ${targetY} H ${targetX}`;
+  const path = `M ${sourceX} ${sourceY} V ${data.exitY} H ${data.laneX} V ${data.entryY} H ${targetX} V ${targetY}`;
   return <BaseEdge id={id} path={path} markerEnd={markerEnd} style={style} />;
 }
 

@@ -14,11 +14,20 @@ const MARGIN = 20;
 const TIER_GUTTER = 96;
 const TIER_PAD = 18;
 // Links that skip a tier run down lanes to the right of the bands, so they
-// never pass through a tier they do not belong to.
-const LANE_GAP = 26;
+// never pass through a tier they do not belong to. Their sideways runs stay in
+// the gaps between tiers, clear of the cards and of the middle of the gap,
+// where the links between neighbouring tiers turn.
+const LANE_GAP = 22;
 const RANK_SEP = 110;
+const ROW_PITCH = NODE_HEIGHT + RANK_SEP;
+// Runs into a tier keep clear of the arrowheads on the cards below them.
+const EXIT_EDGE = 24;
+const ENTRY_EDGE = 32;
+const GAP_STEP = 8;
 const ROOT = "__start__";
-const EDGE_COLOR = "#6b7a8c";
+const LINE_COLORS = { plain: "#97a3b1", faded: "#97a3b1", needed: "#1d6a86", leads: "#2f7556" };
+
+const rowTop = (level) => MARGIN + level * ROW_PITCH;
 
 const byPosition = (steps) => [...steps].sort((a, b) => a.position - b.position);
 
@@ -26,10 +35,23 @@ const byPosition = (steps) => [...steps].sort((a, b) => a.position - b.position)
 // longer chain already implies (Matter -> Liquid beside Matter -> Solid -> Liquid)
 // stays stored but is not drawn.
 export function pathEdges(steps) {
+  return linkEdges(steps).filter((edge) => !edge.redundant);
+}
+
+// The links a longer chain implies: drawn dashed only while one of their two
+// concepts is selected.
+export function impliedEdges(steps) {
+  return linkEdges(steps).filter((edge) => edge.redundant);
+}
+
+function linkEdges(steps) {
   return steps.flatMap((step) =>
-    (step.prerequisites || [])
-      .filter((link) => !link.redundant)
-      .map((link) => ({ linkId: link.link_id, from: link.concept_id, to: step.concept_id })),
+    (step.prerequisites || []).map((link) => ({
+      linkId: link.link_id,
+      from: link.concept_id,
+      to: step.concept_id,
+      redundant: Boolean(link.redundant),
+    })),
   );
 }
 
@@ -51,12 +73,57 @@ export function splitLinked(steps) {
 export function highlightRoles(steps, selectedId) {
   const roles = new Map();
   if (selectedId === null || selectedId === undefined) return roles;
-  for (const edge of pathEdges(steps)) {
+  for (const edge of linkEdges(steps)) {
     if (edge.to === selectedId) roles.set(edge.from, "is-needed");
     if (edge.from === selectedId) roles.set(edge.to, "is-leads");
   }
   roles.set(selectedId, "is-selected");
   return roles;
+}
+
+// Each link that skips a tier gets its own lane. Shorter links take the inner
+// lanes, and in every gap the outer lanes run nearest the cards, so no lane's
+// sideways run crosses another lane. A nudge moves the sideways runs off those
+// of another set of lanes in the same gaps.
+export function routeLanes(edges, levelOf, xOf, laneStart, nudge = 0) {
+  const long = edges
+    .filter((edge) => levelOf.get(edge.to) - levelOf.get(edge.from) > 1)
+    .map((edge) => ({ edge, from: levelOf.get(edge.from), to: levelOf.get(edge.to) }))
+    .sort((a, b) => (a.to - a.from) - (b.to - b.from) || xOf(b.edge.from) - xOf(a.edge.from));
+
+  const routes = new Map();
+  const exits = new Map();
+  const entries = new Map();
+  long.forEach((line, lane) => {
+    line.lane = lane;
+    routes.set(line.edge.linkId, { laneX: laneStart + (lane + 1) * LANE_GAP });
+    exits.set(line.from, [...(exits.get(line.from) || []), line]);
+    entries.set(line.to - 1, [...(entries.get(line.to - 1) || []), line]);
+  });
+
+  const spread = (count, edge) => (count > 1 ? Math.min(GAP_STEP, (RANK_SEP / 2 - edge - 6) / (count - 1)) : 0);
+  for (const [gap, lines] of exits) {
+    const step = spread(lines.length, EXIT_EDGE);
+    [...lines].sort((a, b) => b.lane - a.lane).forEach((line, rank) => {
+      routes.get(line.edge.linkId).exitY = rowTop(gap) + NODE_HEIGHT + EXIT_EDGE + rank * step + nudge;
+    });
+  }
+  for (const [gap, lines] of entries) {
+    const step = spread(lines.length, ENTRY_EDGE);
+    [...lines].sort((a, b) => b.lane - a.lane).forEach((line, rank) => {
+      routes.get(line.edge.linkId).entryY = rowTop(gap + 1) - ENTRY_EDGE - rank * step - nudge;
+    });
+  }
+  return routes;
+}
+
+// Plain lines stay light; selecting a concept colours its own links like the
+// rings on the cards they join and fades the rest.
+function lineTone(edge, selectedId, hasSelection) {
+  if (!hasSelection) return "plain";
+  if (edge.to === selectedId) return "needed";
+  if (edge.from === selectedId) return "leads";
+  return "faded";
 }
 
 export function buildGraph(steps, selectedId = null) {
@@ -93,7 +160,7 @@ export function buildGraph(steps, selectedId = null) {
     dagre.layout(graph);
     for (const step of linked) {
       const level = levelOf.get(step.concept_id);
-      const y = MARGIN + level * (NODE_HEIGHT + RANK_SEP);
+      const y = rowTop(level);
       positions.set(step.concept_id, { x: TIER_GUTTER + graph.node(String(step.concept_id)).x - NODE_WIDTH / 2, y });
       tierOf.set(step.concept_id, level + 1);
       bottom = Math.max(bottom, y + NODE_HEIGHT);
@@ -105,7 +172,7 @@ export function buildGraph(steps, selectedId = null) {
       tiers.push({
         id: `tier-${level + 1}`,
         type: "tier",
-        position: { x: 0, y: MARGIN + level * (NODE_HEIGHT + RANK_SEP) - TIER_PAD },
+        position: { x: 0, y: rowTop(level) - TIER_PAD },
         data: { number: level + 1, width, height: NODE_HEIGHT + TIER_PAD * 2 },
         draggable: false,
         selectable: false,
@@ -131,14 +198,32 @@ export function buildGraph(steps, selectedId = null) {
     position: positions.get(step.concept_id),
     data: { step, role: roleOf(step.concept_id), pending: (step.suggestions || []).length },
   }))];
-  const skipping = edges.filter((edge) => tierOf.get(edge.to) - tierOf.get(edge.from) > 1).length;
-  if (skipping) {
+  const levelByConcept = new Map([...tierOf].map(([id, tier]) => [id, tier - 1]));
+  const xOf = (id) => positions.get(id).x;
+  const routes = routeLanes(edges, levelByConcept, xOf, laneStart);
+  const skipping = routes.size;
+
+  // Implied links take lanes outside the drawn ones, so selecting a concept
+  // never moves a line already on screen; their sideways runs sit halfway
+  // between the drawn ones.
+  const implied = impliedEdges(steps).filter((edge) => levelByConcept.has(edge.from) && levelByConcept.has(edge.to));
+  const shownImplied = hasSelection
+    ? implied.filter((edge) => edge.from === selectedId || edge.to === selectedId)
+    : [];
+  const impliedRoutes = routeLanes(shownImplied, levelByConcept, xOf, laneStart + skipping * LANE_GAP, GAP_STEP / 2);
+  const impliedPerConcept = new Map();
+  for (const edge of implied) {
+    for (const id of [edge.from, edge.to]) impliedPerConcept.set(id, (impliedPerConcept.get(id) || 0) + 1);
+  }
+  const spareLanes = Math.max(0, ...impliedPerConcept.values());
+
+  if (skipping || spareLanes) {
     // The view fits itself to nodes, not lines; an invisible point at the
     // last lane keeps the lanes inside it.
     nodes.push({
       id: "lane-spacer",
       type: "spacer",
-      position: { x: laneStart + (skipping + 1) * LANE_GAP, y: 0 },
+      position: { x: laneStart + (skipping + spareLanes + 1) * LANE_GAP, y: 0 },
       data: {},
       draggable: false,
       selectable: false,
@@ -156,28 +241,31 @@ export function buildGraph(steps, selectedId = null) {
     });
   }
 
-  let lanes = 0;
   return {
     nodes,
-    edges: edges.map((edge) => {
+    edges: [...edges, ...shownImplied].map((edge) => {
+      const tone = lineTone(edge, selectedId, hasSelection);
+      const color = LINE_COLORS[tone];
+      const strong = tone === "needed" || tone === "leads";
       const common = {
         id: `link-${edge.linkId}`,
         source: String(edge.from),
         target: String(edge.to),
-        markerEnd: { type: "arrowclosed", width: 18, height: 18, color: EDGE_COLOR },
-        style: { stroke: EDGE_COLOR, strokeWidth: 1.5 },
+        zIndex: strong ? 1 : 0,
+        markerEnd: { type: "arrowclosed", width: 16, height: 16, color },
+        style: {
+          stroke: color,
+          strokeWidth: strong ? 2.25 : 1.25,
+          opacity: tone === "faded" ? 0.15 : 1,
+          ...(edge.redundant ? { strokeDasharray: "6 5" } : {}),
+        },
       };
-      if (tierOf.get(edge.to) - tierOf.get(edge.from) > 1) {
-        // Out of the right side of the prerequisite, down its own lane, and
-        // into the right side of the concept that needs it.
-        lanes += 1;
-        return {
-          ...common,
-          type: "lane",
-          sourceHandle: "lane-out",
-          targetHandle: "lane-in",
-          data: { laneX: laneStart + lanes * LANE_GAP },
-        };
+      const route = edge.redundant ? impliedRoutes.get(edge.linkId) : routes.get(edge.linkId);
+      if (route) {
+        // Down out of the prerequisite into the gap below its tier, across to
+        // its lane, down the lane, across the gap above the concept that needs
+        // it, and down into that concept.
+        return { ...common, type: "lane", sourceHandle: "lane-out", targetHandle: "lane-in", data: route };
       }
       // Right-angle lines run down the gaps between tiers instead of cutting
       // diagonally across the concepts in between.

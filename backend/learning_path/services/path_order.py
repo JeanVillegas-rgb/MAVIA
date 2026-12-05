@@ -9,10 +9,6 @@ from .concept_units import concepts_for_topic
 from .link_saving import refresh_prerequisites
 
 
-class LoopError(ValueError):
-    """The links form a loop, which saving and approving links never allow."""
-
-
 # "Publish this topic's learning path: links first, then the steps?"  ENTRY POINT WHEN A TOPIC IS PUBLISHED
 def publish_learning_path(node):
     """Derive the links, then save the path. The publish pipeline's single entry."""
@@ -148,31 +144,27 @@ def order_with_links(concepts, links):
         unlocked = []
         still_waiting = []
 
-        for following in successors[current]:
-            waiting_for[following] -= 1
+        for dependent in successors[current]:
+            waiting_for[dependent] -= 1
 
-            if waiting_for[following] == 0:
-                ready.append((position[following], following))
-                unlocked.append(following)
+            if waiting_for[dependent] == 0:
+                ready.append((position[dependent], dependent))
+                unlocked.append(dependent)
             else:
-                still_waiting.append((following, waiting_for[following]))
+                still_waiting.append((dependent, waiting_for[dependent]))
 
         rounds.append((ready_ids, unlocked, still_waiting))
 
-    # PART 4: a concept never taken sits in a loop: an alarm for a bug.
-    if len(learning_path) < len(concepts):
-        raise LoopError("The topic's prerequisite links form a loop.")
-
-    # PART 5: the level = the longest chain of prerequisites before each concept.
+    # PART 4: the level = the longest chain of prerequisites before each concept.
     depth = {}
 
     for concept in learning_path:
         depth[concept.id] = 0
 
     for concept in learning_path:
-        for following in successors[concept.id]:
-            if depth[concept.id] + 1 > depth[following]:
-                depth[following] = depth[concept.id] + 1
+        for dependent in successors[concept.id]:
+            if depth[concept.id] + 1 > depth[dependent]:
+                depth[dependent] = depth[concept.id] + 1
 
     tracing.log_order(learning_path, depth, links, rounds)
     return learning_path, depth

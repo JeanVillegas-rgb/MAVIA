@@ -446,26 +446,26 @@ def _round_lines(number, ready, unlocked, waiting, titles, position):
     if unlocked:
         unlocked_places = []
 
-        for following in unlocked:
-            unlocked_places.append((position[following], following))
+        for dependent in unlocked:
+            unlocked_places.append((position[dependent], dependent))
 
         unlocked_places.sort()
         unlocked_names = []
 
-        for place, following in unlocked_places:
-            unlocked_names.append(name(titles[following], 34))
+        for place, dependent in unlocked_places:
+            unlocked_names.append(name(titles[dependent], 34))
 
         after.append("unlocks " + ", ".join(unlocked_names))
 
     waiting_places = []
 
-    for following, left in waiting:
-        waiting_places.append((position[following], following, left))
+    for dependent, left in waiting:
+        waiting_places.append((position[dependent], dependent, left))
 
     waiting_places.sort()
 
-    for place, following, left in waiting_places:
-        after.append(f"{name(titles[following], 34)} still needs {left} more")
+    for place, dependent, left in waiting_places:
+        after.append(f"{name(titles[dependent], 34)} still needs {left} more")
 
     if after:
         lines.append("           " + "; ".join(after))
@@ -501,8 +501,20 @@ def log_order(ordered, depth, links, rounds):
         "  when several are ready, the one the PDFs teach first goes first. Level = how many prerequisites deep it is.",
     )
 
+    _say("  positions (each concept's place in the PDFs' order; the smaller one goes first when several are ready):")
+    pdf_places = []
+
+    for concept in ordered:
+        pdf_places.append((concept.order, concept.id, concept.title))
+
+    pdf_places.sort()
+
+    for place, concept_id, title in pdf_places:
+        _say(f"    {place}: {name(title, 40)}  (id {concept_id})")
+    
     for number, (ready, unlocked, waiting) in enumerate(rounds, start=1):
         _say(*_round_lines(number, ready, unlocked, waiting, titles, position))
+
 
     # PART 3: the order, with each concept's level and what it needs first, in path order.
     _say("", "  the order:")
